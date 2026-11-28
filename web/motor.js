@@ -4,13 +4,19 @@ let puente;
 async function iniciar() {
   const ruta = new URL("runtime/", self.location.href);
   importScripts(new URL("pyodide.js", ruta).href);
-  const python = await loadPyodide({ indexURL: ruta.href });
-  const respuesta = await fetch(new URL("dirope.zip", self.location.href));
-  if (!respuesta.ok) throw new Error(`Motor DIROPE: HTTP ${respuesta.status}`);
-  python.FS.writeFile("/dirope.zip", new Uint8Array(await respuesta.arrayBuffer()));
+  const nucleo = new URL("dirope.zip", self.location.href);
+  nucleo.search = self.location.search;
+  const [python, bytes] = await Promise.all([
+    loadPyodide({ indexURL: ruta.href }),
+    fetch(nucleo).then(respuesta => {
+      if (!respuesta.ok) throw new Error(`Motor DIROPE: HTTP ${respuesta.status}`);
+      return respuesta.arrayBuffer();
+    }),
+  ]);
+  python.FS.writeFile("/dirope.zip", new Uint8Array(bytes));
   python.runPython("import sys; sys.path.insert(0, '/dirope.zip')");
   puente = python.pyimport("dirope.web");
-  self.postMessage({ tipo: "listo", catalogo: JSON.parse(puente.catalogo()) });
+  self.postMessage({ tipo: "listo" });
 }
 
 self.onmessage = ({ data }) => {

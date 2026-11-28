@@ -45,6 +45,11 @@ La revisión de conformidad corrigió una excepción reproducible al introducir 
 - En Chromium, Firefox y WebKit se simuló un motor que dejaba de responder. Se comprobó el reinicio manual y el aviso de espera agotada, y se volvió a calcular tras **Reintentar** sin perder los datos.
 - GitHub Actions detectó que Tk en Windows con Python 3.10 no reconoce `ISO_Left_Tab`. La versión 0.2.4 registra esa tecla solo en X11 y conserva **Mayús+Tab** para retroceder en los menús.
 
+## Arranque y fluidez (v0.2.5)
+
+- En Windows con Python 3.12 se compararon cinco arranques por versión, en procesos nuevos y con bibliotecas temporales vacías. Desde la creación de la aplicación hasta completar las tareas iniciales de Tk, la mediana bajó de **2,50 s** (v0.2.4) a **0,96 s**. Se excluyeron la importación inicial y el lanzador de paquetes. Los tiempos pueden variar según el equipo.
+- En Chromium, Firefox y WebKit se mantuvo detenido el inicio de Pyodide mientras se abría y editaba un ejercicio. Al liberar la carga, el formulario conservó los cambios y el foco, y pudo calcular. También se comprobó la edición durante un fallo de carga y su recuperación.
+
 ## Protección y mantenimiento
 
 - Núcleo, formato e informes separados de Tkinter; no se modificaron las fórmulas de cálculo.

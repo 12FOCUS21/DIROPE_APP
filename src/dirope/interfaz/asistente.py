@@ -68,6 +68,7 @@ class Panel(FondoAmbiental):
         self.etapa = 0
         self.habilitada = 0
         self.paso_actual = 0
+        self.firma_navegacion = None
         self.actualizando = True
         self.borradores_modo = {}
         self.modo_actual = None
@@ -960,19 +961,25 @@ class Panel(FondoAmbiental):
         lienzo.after_idle(mostrar_inicio)
 
     def actualizar_navegacion(self):
-        for indice, boton in enumerate(self.botones_etapas):
-            boton.configure(state="normal" if indice <= self.habilitada else "disabled",
-                             style="StepActive.TButton" if indice == self.etapa else "Step.TButton",
-                             text=("✓ " if indice == self.etapa else "") + ETAPAS[indice])
-        self.anterior.configure(state="disabled" if self.etapa == 0 else "normal",
-                                text="← Paso anterior" if self.etapa == 3 and self.paso_actual > 0 else "← Anterior")
         textos = ("Continuar →", "Revisar método →", "Desarrollar →", "Siguiente paso →", "Volver al planteamiento")
         texto = textos[self.etapa]
         if self.etapa == 3 and self.resultado and self.paso_actual == len(self.pasos_principales()) - 1:
             texto = "Presentar resultados →"
-        self.siguiente.configure(text=texto)
+        paso_anterior = self.etapa == 3 and self.paso_actual > 0
+        firma = (self.etapa, self.habilitada, paso_anterior, texto)
+        if firma != self.firma_navegacion:
+            for indice, boton in enumerate(self.botones_etapas):
+                boton.configure(state="normal" if indice <= self.habilitada else "disabled",
+                                 style="StepActive.TButton" if indice == self.etapa else "Step.TButton",
+                                 text=("✓ " if indice == self.etapa else "") + ETAPAS[indice])
+            self.anterior.configure(state="disabled" if self.etapa == 0 else "normal",
+                                     text="← Paso anterior" if paso_anterior else "← Anterior")
+            self.siguiente.configure(text=texto)
+            self.firma_navegacion = firma
         valido = self.preparado is not None and self.datos_calculados == self.recoger_datos()
-        self.directo.configure(state="normal" if valido and self.etapa != 4 else "disabled")
+        deshabilitado = not valido or self.etapa == 4
+        if self.directo.instate(("disabled",)) != deshabilitado:
+            self.directo.state(["disabled" if deshabilitado else "!disabled"])
 
     def avanzar(self):
         try:

@@ -26,6 +26,9 @@ from .tokens import ALTURAS
 from .fondos import FondoAmbiental, LienzoAmbiental
 
 
+MODULOS_POR_CLAVE = {modulo.clave: modulo for modulo in MODULOS}
+
+
 def ejecutar(carpeta=None):
     """Reconstruye Tk al refrescar, sin llevar controles ni eventos de una sesión a otra."""
     sesion = None
@@ -54,6 +57,7 @@ class Aplicacion(tk.Tk):
         self.decimales = tk.IntVar(value=sesion["decimales"] if sesion else 6)
         self.movimiento = tk.BooleanVar(value=sesion["movimiento"] if sesion else False)
         self.activo = None
+        self._paneles = {}
         self.botones_nav = {}
         self.cabecera = SuperficieCanvas(self, "cabecera", ALTURAS["cabecera"])
         self.cabecera.pack(fill="x")
@@ -107,15 +111,25 @@ class Aplicacion(tk.Tk):
         self.contenido = TransicionPaginas(zona, self.movimiento)
         self.contenido.pack(fill="both", expand=True)
         self.inicio = self.construir_inicio()
-        self.paneles = [Panel(self.contenido, modulo, self.decimales, self.movimiento) for modulo in MODULOS]
         self.protocol("WM_DELETE_WINDOW", self.cerrar)
         self.bind("<Return>", self.avanzar_activo)
         self.bind("<Alt-Home>", lambda e: self.mostrar(None))
         self.bind_all("<Control-r>", self.refrescar_app)
         if sesion:
-            for panel in self.paneles:
-                panel.restaurar_sesion(sesion["paneles"][panel.modulo.clave])
+            for clave, estado in sesion["paneles"].items():
+                self.panel(clave).restaurar_sesion(estado)
         self.mostrar(sesion["activo"] if sesion else None)
+
+    def panel(self, clave):
+        """Crea el módulo la primera vez y conserva sus controles al volver."""
+        if clave not in self._paneles:
+            self._paneles[clave] = Panel(self.contenido, MODULOS_POR_CLAVE[clave], self.decimales, self.movimiento)
+        return self._paneles[clave]
+
+    @property
+    def paneles(self):
+        """Acceso a todos los módulos para las comprobaciones de interfaz."""
+        return [self.panel(modulo.clave) for modulo in MODULOS]
 
     def refrescar_app(self, evento=None):
         """Solicita recrear la interfaz sin guardar ni descartar entradas en edición."""
@@ -123,7 +137,7 @@ class Aplicacion(tk.Tk):
             return "break"
         cerrar_opciones(self)
         try:
-            paneles = {p.modulo.clave: p.estado_sesion() for p in self.paneles}
+            paneles = {clave: panel.estado_sesion() for clave, panel in self._paneles.items()}
             self.reinicio = dict(paneles=paneles, activo=self.activo, geometria=self.geometry(),
                                  tema=self.nombre_tema, decimales=self.decimales.get(), movimiento=self.movimiento.get())
         except (tk.TclError, ValueError, KeyError):
@@ -204,14 +218,14 @@ class Aplicacion(tk.Tk):
         return botones
 
     def abrir_ejemplo(self, clave, nombre):
-        panel = next(p for p in self.paneles if p.modulo.clave == clave)
+        panel = self.panel(clave)
         if panel.confirmar_reemplazo():
             panel.ejemplo.set(nombre)
             panel.cargar_ejemplo(confirmar=False)
             self.mostrar(clave)
 
     def abrir_practica(self, caso):
-        panel = next(p for p in self.paneles if p.modulo.clave == caso["modulo"])
+        panel = self.panel(caso["modulo"])
         if not panel.confirmar_reemplazo():
             return False
         panel.cargar_datos(caso["nombre"], caso["enunciado"], caso["datos"])
@@ -220,11 +234,13 @@ class Aplicacion(tk.Tk):
 
     def mostrar(self, clave):
         cerrar_opciones(self)
+        anterior = self.activo
         self.activo = clave
-        for identificador, boton in self.botones_nav.items():
+        for identificador in dict.fromkeys((anterior, clave)):
+            boton = self.botones_nav[identificador]
             boton.configure(style="NavActive.TButton" if identificador == clave else "Nav.TButton")
             vincular_icono(boton, identificador, "blanco" if identificador == clave else "lateral", 20)
-        for panel in self.paneles:
+        if (panel := self._paneles.get(anterior)) is not None:
             panel.grafico.cancelar()
             panel.transicion.cancelar()
         if clave is None:
@@ -234,7 +250,7 @@ class Aplicacion(tk.Tk):
         else:
             if not self.lateral.winfo_manager():
                 self.lateral.pack(side="left", fill="y", before=self.zona)
-            panel = next(p for p in self.paneles if p.modulo.clave == clave)
+            panel = self.panel(clave)
             self.contenido.mostrar(panel)
             panel.mostrar_etapa(panel.etapa)
 
@@ -345,7 +361,7 @@ class Aplicacion(tk.Tk):
                 except (OSError, ValueError) as error:
                     messagebox.showerror("No se pudo eliminar", str(error), parent=ventana)
                     return
-                for panel in self.paneles:
+                for panel in self._paneles.values():
                     if panel.identificador == identificador:
                         panel.identificador = None
                         panel.borrador = True
@@ -404,7 +420,7 @@ class Aplicacion(tk.Tk):
             if not lista.selection():
                 return
             caso = casos[int(lista.selection()[0])]
-            panel = next(p for p in self.paneles if p.modulo.clave == caso["modulo"])
+            panel = self.panel(caso["modulo"])
             if panel.confirmar_reemplazo(ventana):
                 panel.cargar_datos(caso["nombre"], caso["enunciado"], caso["datos"])
                 self.mostrar(caso["modulo"])
@@ -420,9 +436,12 @@ class Aplicacion(tk.Tk):
     def abrir_guardado(self, identificador, padre=None):
         try:
             registro = self.historial.abrir(identificador)
-            panel = next((p for p in self.paneles if p.modulo.clave == registro["modulo"]), None)
+            modulo = MODULOS_POR_CLAVE.get(registro["modulo"])
             datos = registro["datos"]
-            if panel is None or datos.get("modo") not in panel.modos:
+            if modulo is None:
+                raise ValueError("El cálculo guardado usa un módulo desconocido.")
+            panel = self.panel(modulo.clave)
+            if datos.get("modo") not in panel.modos:
                 raise ValueError("El cálculo guardado usa un modo desconocido.")
             filas = datos.get("insumos", [])
             if (any(not isinstance(datos.get(clave), str) for clave in panel.modos[datos["modo"]])
@@ -461,10 +480,10 @@ class Aplicacion(tk.Tk):
         return True
 
     def abrir_demo(self):
-        self.abrir_ejemplo("un_factor", next(iter(self.paneles[0].modulo.ejemplos)))
+        self.abrir_ejemplo("un_factor", next(iter(MODULOS_POR_CLAVE["un_factor"].ejemplos)))
 
     def cerrar(self):
-        if any(panel.tiene_borradores for panel in self.paneles):
+        if any(panel.tiene_borradores for panel in self._paneles.values()):
             if not messagebox.askyesno("Cerrar DIROPE Calc", "¿Cerrar y descartar los cálculos de esta sesión?", parent=self):
                 return
         self.destroy()
@@ -477,7 +496,7 @@ class Aplicacion(tk.Tk):
 
     def cambiar_movimiento(self):
         self.contenido.cancelar()
-        for panel in self.paneles:
+        for panel in self._paneles.values():
             panel.transicion.cancelar()
             panel.grafico.cancelar()
             panel.grafico.dibujar()
@@ -506,11 +525,11 @@ class Aplicacion(tk.Tk):
             return "break"
         if self.activo is None or isinstance(foco, (ttk.Combobox, ttk.Checkbutton, tk.Text)):
             return None
-        next(p for p in self.paneles if p.modulo.clave == self.activo).avanzar()
+        self.panel(self.activo).avanzar()
         return "break"
 
     def actualizar_formato(self):
-        for panel in self.paneles:
+        for panel in self._paneles.values():
             for registro in panel.filas:
                 panel.actualizar_costo(registro)
             if panel.actualizar_vista is None:
@@ -518,7 +537,7 @@ class Aplicacion(tk.Tk):
             panel.renderizar()
 
     def report_callback_exception(self, tipo, valor, traza):
-        panel = next((p for p in getattr(self, "paneles", ()) if p.modulo.clave == self.activo), None)
+        panel = getattr(self, "_paneles", {}).get(getattr(self, "activo", None))
         logging.error("Error inesperado en la interfaz (módulo=%s, método=%s, etapa=%s, tema=%s)",
                       getattr(self, "activo", None), getattr(panel, "modo_actual", None),
                       getattr(panel, "etapa", None), getattr(self, "nombre_tema", None), exc_info=(tipo, valor, traza))

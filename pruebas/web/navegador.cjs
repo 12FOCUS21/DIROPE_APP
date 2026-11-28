@@ -9,9 +9,11 @@ const raiz = resolve(__dirname, "../../build/web");
 const prefijo = "/DIROPE_APP/";
 const tipos = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".wasm": "application/wasm" };
 let bloquear = false;
+let esperaMotor;
 const servidor = createServer(async (req, res) => {
   try {
     const ruta = new URL(req.url, "http://127.0.0.1").pathname;
+    if (esperaMotor && ruta.endsWith("/pyodide.js")) await esperaMotor;
     if (!ruta.startsWith(prefijo) || (bloquear && ruta.endsWith("/pyodide.js"))) throw new Error();
     const archivo = resolve(raiz, ruta.slice(prefijo.length) || "index.html");
     const interior = relative(raiz, archivo);
@@ -33,15 +35,40 @@ async function probar(tipo, local) {
   const browser = await motores[tipo].launch({ executablePath });
   try {
     if (!process.env.DIROPE_URL) {
+      let soltar;
+      esperaMotor = new Promise(resolve => { soltar = resolve; });
+      const lento = await browser.newPage();
+      try {
+        await lento.goto(local);
+        assert.match(await lento.locator("#estado").textContent(), /Cargando el motor/);
+        assert.equal(await lento.locator("#calcular").isDisabled(), true);
+        await lento.locator("#casos-practica button").first().click();
+        const nombre = lento.locator("#nombre");
+        await nombre.fill("Editable antes de cargar el motor");
+        await nombre.focus();
+        soltar();
+        await listo(lento);
+        assert.equal(await nombre.inputValue(), "Editable antes de cargar el motor");
+        assert.equal(await nombre.evaluate(el => el === document.activeElement), true);
+        await lento.locator("#calcular").click();
+        await lento.locator("#resultado").waitFor({ state: "visible" });
+      } finally {
+        soltar();
+        esperaMotor = null;
+        await lento.close();
+      }
       bloquear = true;
       const fallo = await browser.newPage();
       await fallo.goto(local);
       await fallo.locator("#reintentar").waitFor({ state: "visible" });
       assert.match(await fallo.locator("#estado").textContent(), /No se pudo cargar/);
       assert.equal(await fallo.locator("#calcular").isDisabled(), true);
+      await fallo.locator("#casos-practica button").first().click();
+      await fallo.locator("#nombre").fill("Edición durante un fallo de carga");
       bloquear = false;
       await fallo.locator("#reintentar").click();
       await listo(fallo);
+      assert.equal(await fallo.locator("#nombre").inputValue(), "Edición durante un fallo de carga");
       await fallo.close();
     }
     const context = await browser.newContext({ viewport: { width: 360, height: 780 } });

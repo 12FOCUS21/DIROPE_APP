@@ -26,6 +26,21 @@ LICENCIAS = {
 }
 
 
+def preparar_portada(destino, revision):
+    """Incluye el catálogo de Python en el HTML para editar antes de cargar Pyodide."""
+    import sys
+
+    sys.path.insert(0, str(RAIZ / "src"))
+    try:
+        from dirope.web import catalogo
+    finally:
+        sys.path.pop(0)
+    plantilla = (WEB / "index.html").read_text(encoding="utf-8")
+    # Un enunciado no puede cerrar el bloque JSON e introducir etiquetas HTML.
+    datos = catalogo().replace("<", r"\u003c")
+    destino.write_text(plantilla.replace("__REVISION_WEB__", revision).replace("__CATALOGO_WEB__", datos), encoding="utf-8")
+
+
 def empaquetar_nucleo(archivo):
     with ZipFile(archivo, "w", compression=ZIP_DEFLATED) as zip_web:
         for nombre in MODULOS:
@@ -56,11 +71,15 @@ def preparar(salida):
     motor = salida / "runtime"
     motor.mkdir(parents=True, exist_ok=True)
     for nombre in PUBLICOS:
-        shutil.copyfile(WEB / nombre, salida / nombre)
+        if nombre != "index.html":
+            shutil.copyfile(WEB / nombre, salida / nombre)
     for nombre in RUNTIME:
         shutil.copyfile(runtime / nombre, motor / nombre)
     copiar_licencias(motor)
     empaquetar_nucleo(salida / "dirope.zip")
+    revision = sha256(b"".join((salida / nombre).read_bytes()
+                              for nombre in ("app.js", "motor.js", "estilos.css", "dirope.zip"))).hexdigest()[:12]
+    preparar_portada(salida / "index.html", revision)
     (salida / ".nojekyll").touch()
     return salida
 

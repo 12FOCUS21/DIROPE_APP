@@ -165,6 +165,22 @@ class EntradasInterfaz(unittest.TestCase):
         self.assertEqual(self.app.historial.listar()[0], [])
         self.assertEqual(self.errores, [])
 
+    def test_inicio_no_construye_modulos_y_reutiliza_los_abiertos(self):
+        app = self.app
+        app.update()
+        self.assertFalse(app._paneles)
+        app.botones_practica[0].invoke()
+        self.assertEqual(list(app._paneles), ["un_factor"])
+        panel = app.panel("un_factor")
+        panel.variables["antes"].set("2,5")
+        app.mostrar("multifactor")
+        app.mostrar(None)
+        app.mostrar("un_factor")
+        self.assertEqual(list(app._paneles), ["un_factor", "multifactor"])
+        self.assertIs(app.panel("un_factor"), panel)
+        self.assertEqual(panel.variables["antes"].get(), "2,5")
+        self.assertEqual(self.errores, [])
+
     def test_desarrollo_y_detalle_visibles_sin_usar_rueda(self):
         from dirope.practica_inicial import casos_practica
         caso = next(c for c in casos_practica() if c["codigo"] == "T4")

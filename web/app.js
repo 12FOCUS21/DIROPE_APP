@@ -4,6 +4,9 @@ const $ = id => document.getElementById(id);
 const form = $("calculadora");
 const metodo = $("metodo");
 const controles = new Map();
+const clavesEntrada = new WeakMap();
+const erroresVisibles = new Map();
+const revisionWeb = new URL(document.currentScript.src).search;
 const borradores = new Map();
 const modos = [];
 const revisados = new Set();
@@ -25,13 +28,12 @@ function estado(mensaje, fallo = false) {
 }
 
 function detenerMotor() {
-  if (listo) guardarBorrador();
   listo = false;
   clearTimeout(espera);
   worker?.terminate();
   worker = undefined;
   invalidar();
-  $("controles").disabled = true;
+  $("calcular").disabled = true;
 }
 
 function fallo(mensaje = "No se pudo cargar el motor. Revisa la conexión, reintenta o descarga el ZIP de escritorio.") {
@@ -41,7 +43,7 @@ function fallo(mensaje = "No se pudo cargar el motor. Revisa la conexión, reint
 
 function arrancar() {
   detenerMotor();
-  estado("Cargando el motor de cálculo. La primera apertura necesita internet y puede tardar.");
+  estado("Cargando el motor de cálculo. Ya puedes elegir un ejercicio y editar sus datos.");
   if (location.protocol === "file:") {
     fallo("Abre DIROPE desde GitHub Pages o un servidor web; no desde un archivo HTML local.");
     return;
@@ -51,7 +53,9 @@ function arrancar() {
     return;
   }
   try {
-    const motor = new Worker(new URL("motor.js", location.href));
+    const ruta = new URL("motor.js", location.href);
+    ruta.search = revisionWeb;
+    const motor = new Worker(ruta);
     worker = motor;
     espera = setTimeout(() => fallo("El motor tardó demasiado. Revisa la conexión y reintenta, o usa el ZIP de escritorio."), 90000);
     motor.onerror = () => {
@@ -65,29 +69,10 @@ function arrancar() {
       if (data.tipo === "fallo") return fallo();
       if (data.tipo === "listo") {
         clearTimeout(espera);
-        const anterior = activo;
-        const orden = document.createDocumentFragment();
-        modos.length = 0;
-        for (const modulo of data.catalogo.modulos) {
-          const grupo = nodo("optgroup");
-          grupo.label = modulo.nombre;
-          for (const modo of modulo.modos) {
-            grupo.append(new Option(modo.nombre, modos.length));
-            modos.push({ ...modo, modulo: modulo.clave });
-          }
-          orden.append(grupo);
-        }
-        metodo.replaceChildren(orden);
-        metodo.value = anterior ?? 0;
-        $("formato").textContent = data.catalogo.formato;
-        mostrarModo();
-        mostrarCasos("casos-practica", data.catalogo.practica);
-        const complementarios = data.catalogo.complementarios ?? [];
-        mostrarCasos("casos-complementarios", complementarios);
-        $("complementarios").hidden = !complementarios.length;
         listo = true;
-        $("controles").disabled = false;
+        $("calcular").disabled = false;
         estado("Motor listo. El cálculo se ejecuta en este dispositivo.");
+        revisar();
       }
       if (data.tipo === "respuesta" && data.id === pendiente) presentar(data.resultado);
       if (data.tipo === "revisado" && data.id === revision) mostrarErrores(data.errores, false);
@@ -103,11 +88,12 @@ function limpiarErrores() {
   $("validacion").classList.remove("error");
   $("insumos-error").hidden = true;
   $("insumos-error").textContent = "";
-  for (const { entrada, error } of controles.values()) {
+  for (const { entrada, error } of erroresVisibles.values()) {
     entrada.removeAttribute("aria-invalid");
     error.hidden = true;
     error.textContent = "";
   }
+  erroresVisibles.clear();
 }
 
 function invalidar() {
@@ -115,7 +101,7 @@ function invalidar() {
   clearTimeout(esperaCalculo);
   revision = null;
   pendiente = null;
-  $("calcular").disabled = false;
+  $("calcular").disabled = !listo;
   $("resultado").hidden = true;
   if (informeURL) {
     $("informe").removeAttribute("src");
@@ -132,6 +118,7 @@ function campo(def, clave, valor) {
   const casilla = def.tipo === "casilla";
   const etiqueta = nodo("label", casilla ? "casilla" : "", def.etiqueta);
   const entrada = nodo(def.tipo === "opciones" ? "select" : "input");
+  clavesEntrada.set(entrada, clave);
   entrada.id = `entrada-${clave.replaceAll(".", "-")}`;
   etiqueta.htmlFor = entrada.id;
   if (def.tipo === "opciones") {
@@ -176,8 +163,8 @@ function leerFilas() {
 function renderizarFilas(filas) {
   for (const clave of controles.keys()) if (clave.startsWith("insumos.")) controles.delete(clave);
   const tabla = modos[activo].tabla;
-  $("filas").replaceChildren();
-  if (!tabla) return;
+  const fragmento = document.createDocumentFragment();
+  if (!tabla) return $("filas").replaceChildren();
   filas.forEach((valores, indice) => {
     const fila = nodo("fieldset", "fila");
     const grilla = nodo("div", "grilla");
@@ -196,8 +183,9 @@ function renderizarFilas(filas) {
       $("agregar").focus();
     };
     fila.append(nodo("legend", "", `Fila ${indice + 1}`), grilla, quitar);
-    $("filas").append(fila);
+    fragmento.append(fila);
   });
+  $("filas").replaceChildren(fragmento);
 }
 
 function leerEjercicio() {
@@ -221,14 +209,14 @@ function actualizarCalidad() {
   }
 }
 
-function mostrarModo() {
+function mostrarModo(caso) {
   activo = metodo.selectedIndex;
   const modo = modos[activo];
   const borrador = borradores.get(activo) || {};
   $("objetivo").textContent = modo.ayuda;
   $("ejemplo").replaceChildren(...modo.ejemplos.map((e, i) => new Option(e.nombre, i)));
-  if (borrador.ejemplo !== undefined) $("ejemplo").value = borrador.ejemplo;
-  mostrarCampos(borrador);
+  if (!caso && borrador.ejemplo !== undefined) $("ejemplo").value = borrador.ejemplo;
+  mostrarCampos(caso ? { ...caso, titulo: caso.nombre, abrir: true } : borrador);
 }
 
 function mostrarCasos(lista, casos) {
@@ -237,13 +225,11 @@ function mostrarCasos(lista, casos) {
     const boton = nodo("button", "secundario", caso.nombre);
     boton.type = "button";
     boton.onclick = () => {
-      if (!listo) return;
       const destino = modos.findIndex(m => m.modulo === caso.modulo && m.nombre === caso.datos.modo);
       guardarBorrador();
       if (borradores.get(destino)?.cambiado && !confirm("¿Reemplazar los datos de este método por los de este ejercicio?")) return;
       metodo.value = destino;
-      mostrarModo();
-      mostrarCampos({ ...caso, titulo: caso.nombre, abrir: true });
+      mostrarModo(caso);
       $("nombre").focus();
     };
     item.append(boton);
@@ -293,11 +279,13 @@ function revisar() {
 function mostrarErrores(errores, enfocar, mensaje) {
   limpiarErrores();
   let primero;
-  for (const [clave, control] of controles) {
-    if (!errores[clave] || !(mostrarTodo || revisados.has(clave))) continue;
+  for (const [clave, mensajeCampo] of Object.entries(errores)) {
+    const control = controles.get(clave);
+    if (!control || !(mostrarTodo || revisados.has(clave))) continue;
     control.entrada.setAttribute("aria-invalid", "true");
-    control.error.textContent = errores[clave];
+    control.error.textContent = mensajeCampo;
     control.error.hidden = false;
+    erroresVisibles.set(clave, control);
     primero ??= control.entrada;
   }
   if (mostrarTodo && errores.insumos) {
@@ -361,12 +349,10 @@ form.addEventListener("input", ({ target }) => {
   revisar();
 });
 form.addEventListener("focusout", ({ target }) => {
-  for (const [clave, { entrada }] of controles) {
-    if (target === entrada) {
-      revisados.add(clave);
-      revisar();
-      break;
-    }
+  const clave = clavesEntrada.get(target);
+  if (clave && controles.get(clave)?.entrada === target) {
+    revisados.add(clave);
+    revisar();
   }
 });
 form.addEventListener("submit", evento => {
@@ -380,4 +366,31 @@ form.addEventListener("submit", evento => {
   worker.postMessage({ tipo: "calcular", id: pendiente, solicitud: leerEjercicio() });
 });
 
-arrancar();
+function cargarCatalogo() {
+  const datos = JSON.parse($("catalogo-web").textContent);
+  const orden = document.createDocumentFragment();
+  for (const modulo of datos.modulos) {
+    const grupo = nodo("optgroup");
+    grupo.label = modulo.nombre;
+    for (const modo of modulo.modos) {
+      grupo.append(new Option(modo.nombre, modos.length));
+      modos.push({ ...modo, modulo: modulo.clave });
+    }
+    orden.append(grupo);
+  }
+  metodo.replaceChildren(orden);
+  $("formato").textContent = datos.formato;
+  mostrarModo();
+  mostrarCasos("casos-practica", datos.practica);
+  mostrarCasos("casos-complementarios", datos.complementarios);
+  $("complementarios").hidden = !datos.complementarios.length;
+  $("controles").disabled = false;
+}
+
+try {
+  cargarCatalogo();
+  arrancar();
+} catch (error) {
+  console.error(error);
+  estado("No se pudo abrir el formulario. Recarga la página o usa el ZIP de escritorio.");
+}

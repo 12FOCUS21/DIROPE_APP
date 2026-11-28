@@ -28,7 +28,7 @@ En **Ejercicios complementarios**, fuera del Word del curso, están **8A: Placas
 
 ### Navegador
 
-Abre el enlace en un navegador moderno con JavaScript y WebAssembly. En la primera apertura necesita internet para descargar el motor; luego los cálculos se realizan dentro del navegador, sin enviar los datos. Elige un método, pulsa **Cargar ejemplo** y después **Calcular**, o abre uno de los casos de práctica fijados arriba. Cada recuadro explica qué escribir y señala qué corregir.
+Abre el enlace en un navegador moderno con JavaScript y WebAssembly. Puedes elegir un ejercicio o editar sus datos mientras se carga el motor. La primera apertura necesita internet; el botón **Calcular** se habilita cuando el motor está listo. Los cálculos se realizan dentro del navegador, sin enviar los datos. Cada recuadro explica qué escribir y señala qué corregir.
 
 La web incluye los diez métodos y el informe con fórmulas, sustituciones y gráficos, descargable en HTML. Para un PDF, abre el informe y usa la impresión del navegador. La edición web no guarda ejercicios al cerrar la página ni sincroniza la biblioteca de escritorio. Si no carga, usa **Reintentar** o el ZIP de escritorio.
 
@@ -42,7 +42,7 @@ El lanzador comprueba que Tk abra y que se puedan cargar las versiones de Pillow
 
 El repositorio incluye los paquetes para **Windows x64 con CPython 3.10–3.14**, que se instalan sin internet y con verificación SHA-256. En otras plataformas, o si faltan los archivos incluidos, el lanzador puede ofrecer descargarlos de PyPI con autorización. Python con Tcl/Tk se instala por separado; el lanzador no lo instala ni requiere permisos de administrador. Si la carpeta del programa no admite escritura, extráela a una carpeta propia, como Documentos.
 
-En **Inicio**, abre una de las tres tarjetas o continúa un cálculo guardado. Cada módulo incluye ejemplos editables en **Planteamiento**. En **Datos**, usa **Ver resultado** cuando las entradas sean válidas o avanza por Identificación y Desarrollo para revisar el procedimiento. Cambiar de módulo conserva el borrador de cada uno durante la sesión.
+En **Inicio**, abre una de las tres tarjetas o continúa un cálculo guardado. Cada módulo se prepara al abrirlo por primera vez e incluye ejemplos editables en **Planteamiento**. En **Datos**, usa **Ver resultado** cuando las entradas sean válidas o avanza por Identificación y Desarrollo para revisar el procedimiento. Cambiar de módulo conserva el borrador de cada uno durante la sesión.
 
 | Módulo | Cálculos disponibles |
 |---|---|

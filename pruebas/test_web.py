@@ -19,7 +19,7 @@ from dirope.modulos import MODULOS
 from dirope.modulos.campos import MODOS
 from dirope.practica_inicial import casos_complementarios, casos_practica
 from dirope.web import catalogo, resolver
-from preparar_web import empaquetar_nucleo
+from preparar_web import empaquetar_nucleo, preparar_portada
 
 
 def calcular(modulo, datos, titulo="Caso", enunciado="Enunciado"):
@@ -27,6 +27,15 @@ def calcular(modulo, datos, titulo="Caso", enunciado="Enunciado"):
 
 
 class EdicionWeb(unittest.TestCase):
+    def test_portada_entrega_el_catalogo_sin_cargar_el_motor(self):
+        with TemporaryDirectory() as carpeta:
+            pagina = Path(carpeta) / "index.html"
+            preparar_portada(pagina, "abcdef123456")
+            texto = pagina.read_text(encoding="utf-8")
+        datos = texto.split('id="catalogo-web">', 1)[1].split("</script>", 1)[0]
+        self.assertEqual(json.loads(datos), json.loads(catalogo()))
+        self.assertIn('src="app.js?v=abcdef123456"', texto)
+
     def test_catalogo_y_ejemplos_coinciden_con_el_motor(self):
         catalogado = json.loads(catalogo())["modulos"]
         self.assertEqual(len(catalogado), len(MODULOS))
