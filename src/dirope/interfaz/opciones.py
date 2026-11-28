@@ -44,8 +44,11 @@ class Opciones(tk.Toplevel):
             boton.bind("<FocusIn>", lambda e: self.revelar(e.widget), add="+")
             self.botones.append(boton)
         self.bind("<Escape>", lambda _: self.cancelar())
-        for tecla, destino in (("Up", -1), ("Down", 1), ("Tab", 1), ("ISO_Left_Tab", -1),
-                               ("Shift-Tab", -1), ("Home", "inicio"), ("End", "fin")):
+        teclas = [("Up", -1), ("Down", 1), ("Tab", 1), ("Shift-Tab", -1), ("Home", "inicio"), ("End", "fin")]
+        # X11 también envía ISO_Left_Tab; versiones de Tk en Windows no conocen ese símbolo.
+        if self.tk.call("tk", "windowingsystem") == "x11":
+            teclas.append(("ISO_Left_Tab", -1))
+        for tecla, destino in teclas:
             self.bind(f"<{tecla}>", lambda _, paso=destino: self.mover(paso))
         self.bind("<Return>", self.activar_foco)
         self.bind("<MouseWheel>", self.rueda)

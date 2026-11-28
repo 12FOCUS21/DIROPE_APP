@@ -38,11 +38,12 @@ La revisión de conformidad corrigió una excepción reproducible al introducir 
 - En Chromium, Firefox y WebKit se comprobaron los diez métodos, los ejercicios fijados, los avisos de entrada, la exportación HTML y el ancho de 360 px. Se simuló una primera carga fallida y se comprobó **Reintentar**. No se observaron solicitudes HTTP nuevas al calcular.
 - En Windows, la prueba de Desarrollo con Lakefront verifica que se dibujen la fórmula y la sustitución al abrir el paso y que **Detalle del cálculo** salte a su contenido sin usar la rueda. El salto espera a que Tk coloque ese panel en el lienzo.
 
-## Cambio de ejercicio y recuperación (v0.2.3)
+## Cambio de ejercicio y recuperación (v0.2.3–v0.2.4)
 
 - Pasaron **139 pruebas automatizadas** y **360 acciones mixtas** de escritorio. Las pruebas de regresión escriben con eventos de teclado tras cambios rápidos de ejercicio, comprueban que los menús no retengan el control de la entrada y verifican que editar el enunciado justo antes de **Continuar** no devuelva al planteamiento.
 - La recuperación de escritorio se comprobó desde el botón, **Ctrl+R** y el aviso de error, conservando los datos en edición, los borradores por método y la biblioteca. También pasó la comprobación general sin paquetes opcionales (`python -S iniciar.py --comprobar-interfaz`).
 - En Chromium, Firefox y WebKit se simuló un motor que dejaba de responder. Se comprobó el reinicio manual y el aviso de espera agotada, y se volvió a calcular tras **Reintentar** sin perder los datos.
+- GitHub Actions detectó que Tk en Windows con Python 3.10 no reconoce `ISO_Left_Tab`. La versión 0.2.4 registra esa tecla solo en X11 y conserva **Mayús+Tab** para retroceder en los menús.
 
 ## Protección y mantenimiento
 

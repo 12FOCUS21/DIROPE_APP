@@ -6,6 +6,7 @@ jobs:
   pruebas:
     runs-on: ${{ matrix.sistema }}
     strategy:
+      fail-fast: false
       matrix:
         sistema: [windows-latest, ubuntu-latest, macos-latest]
         python: ['3.10', '3.12']
