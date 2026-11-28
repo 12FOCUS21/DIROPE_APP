@@ -70,6 +70,10 @@ Las horas por trabajador y las horas-persona totales son variables distintas. El
 
 En **Resultados** puedes volver al procedimiento, copiar el informe y exportar a HTML o PDF.
 
+### Recuperar la aplicación
+
+Si un control no responde, pulsa **Refrescar aplicación**. En escritorio también puedes usar **Ctrl+R**: reconstruye la interfaz y conserva los datos, los borradores y la biblioteca. En la web, el botón reinicia el motor sin cerrar la pestaña; si aparece un aviso de fallo, usa **Reintentar**. El botón de escritorio necesita que la ventana aún responda.
+
 ## Mi biblioteca de ejercicios
 
 - Cada ejercicio válido se guarda automáticamente al entrar en **Desarrollo** o usar **Ver resultado**. Las previsualizaciones y entradas inválidas no se guardan. Si falla el guardado, aparece un aviso y se conserva el borrador.

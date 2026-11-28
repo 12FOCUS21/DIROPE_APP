@@ -8,7 +8,7 @@ from .formula_explicada import FormulaExplicada
 from .fondos import FondoAmbiental, LienzoAmbiental
 from ..entradas import ESCENARIOS, ayuda_campo, ayuda_insumo, errores_entrada, FORMATO, NOTA_NO_CONFORMES
 from ..banco import TAREAS, generar_banco
-from .opciones import MenuRedondeado, SelectorRedondeado
+from .opciones import MenuRedondeado, SelectorRedondeado, cerrar_opciones
 
 from ..analisis import analizar_datos, describir_ejemplo
 from ..formato import numero
@@ -61,6 +61,8 @@ class Panel(FondoAmbiental):
         self.datos_calculados = None
         self.error_calculo = None
         self.actualizar_vista = None
+        self.foco_pendiente = None
+        self.bind("<Map>", self.enfocar_panel, add="+")
         self.resultado = None
         self.analisis = None
         self.etapa = 0
@@ -113,6 +115,7 @@ class Panel(FondoAmbiental):
         self.anterior.pack(side="left")
         ttk.Button(pie, text="+ Nuevo problema", command=self.limpiar).pack(side="left", padx=8)
         self.siguiente = ttk.Button(pie, style="Primary.TButton", command=self.avanzar)
+        self.siguiente.bind("<Map>", self.enfocar_al_mapear, add="+")
         self.siguiente.pack(side="right")
         self.directo = ttk.Button(pie, text="Ver resultado", command=self.ver_resultado)
         self.directo.pack(side="right", padx=8)
@@ -140,6 +143,7 @@ class Panel(FondoAmbiental):
         ttk.Label(pagina, text="Título del caso (opcional)", style="CardSection.TLabel").pack(anchor="w")
         self.entrada_titulo = ttk.Entry(pagina, textvariable=self.titulo)
         self.entrada_titulo.pack(fill="x", pady=(6, 3))
+        self.entrada_titulo.bind("<Map>", self.enfocar_al_mapear, add="+")
         ttk.Label(pagina, text="Ponle un nombre. Ejemplo: Las cajas del lunes.", style="InputHint.TLabel").pack(anchor="w", pady=(0, 10))
         ttk.Label(pagina, text="Enunciado (opcional)", style="CardSection.TLabel").pack(anchor="w")
         bloque_enunciado = ttk.Frame(pagina, style="DataBlock.TFrame", padding=(10, 7))
@@ -219,6 +223,7 @@ class Panel(FondoAmbiental):
             else:
                 entrada = ttk.Entry(marco, textvariable=variable, width=14)
             entrada.pack(fill="x", pady=(5, 0))
+            entrada.bind("<Map>", self.enfocar_al_mapear, add="+")
             ayuda = ttk.Label(marco, style="InputHint.TLabel", wraplength=220, justify="left", width=1)
             ayuda.pack(fill="x", pady=(5, 0))
             self.ayudas_campos[clave] = ayuda
@@ -309,7 +314,7 @@ class Panel(FondoAmbiental):
         return self.preparado
 
     def revisar_campo(self, clave):
-        if not self.actualizando:
+        if not self.actualizando and self.etapa == 1 and self.marcos[clave][1].winfo_viewable():
             self.campos_revisados.add(clave)
             self.revisar_entradas()
 
@@ -322,8 +327,8 @@ class Panel(FondoAmbiental):
         if int(control.cget("wraplength")) != ancho:
             control.configure(wraplength=ancho)
 
-    def revisar_fila(self, evento=None):
-        if not self.actualizando:
+    def revisar_fila(self, evento):
+        if not self.actualizando and self.etapa == 1 and evento.widget.winfo_viewable():
             self.filas_revisadas = True
             self.revisar_entradas()
 
@@ -372,8 +377,9 @@ class Panel(FondoAmbiental):
                     if primero in controles.values() and datos["modo"] == "Comparar alternativas":
                         self.escenario.set(variables["escenario"].get())
                         self.organizar_tabla()
-            primero.focus_set()
-            primero.event_generate("<FocusIn>")
+            if self.focus_get() is primero and primero.winfo_viewable():
+                primero.event_generate("<FocusIn>")
+            self.enfocar(primero)
         return errores
 
     def preparar(self):
@@ -384,6 +390,7 @@ class Panel(FondoAmbiental):
         return resultado
 
     def ver_resultado(self):
+        self.enunciado_modificado()
         try:
             self.resultado = self.preparar()
         except ValueError as error:
@@ -670,6 +677,7 @@ class Panel(FondoAmbiental):
             control.bind("<FocusIn>", self.revelar_columna, add="+")
         for clave in ("nombre", "cantidad", "precio", "directo", "unidad"):
             controles[clave].bind("<FocusOut>", self.revisar_fila, add="+")
+            controles[clave].bind("<Map>", self.enfocar_al_mapear, add="+")
         for clave in ("nombre", "cantidad", "precio", "directo", "unidad", "es_laboral"):
             controles[clave].bind("<FocusIn>", lambda _, c=clave: self.mostrar_ayuda_insumo(c), add="+")
         self.datos_modificados()
@@ -761,9 +769,11 @@ class Panel(FondoAmbiental):
         if not self.variables[campo].get():
             self.variables[campo].set(self.variables["produccion"].get())
 
-    def confirmar_reemplazo(self):
+    def confirmar_reemplazo(self, padre=None):
+        cerrar_opciones(self)
+        self.enunciado_modificado()
         return not self.borrador or messagebox.askyesno(
-            "Reemplazar cálculo", "¿Descartar los datos del cálculo actual?", parent=self)
+            "Reemplazar cálculo", "¿Descartar los datos del cálculo actual?", parent=padre or self.winfo_toplevel())
 
     @property
     def tiene_borradores(self):
@@ -780,6 +790,7 @@ class Panel(FondoAmbiental):
         return True
 
     def cargar_datos(self, titulo, enunciado, datos, identificador=None):
+        cerrar_opciones(self)
         self.identificador = identificador
         self.datos_calculados = None
         self.actualizando = True
@@ -799,14 +810,35 @@ class Panel(FondoAmbiental):
                 self.escenario.set("Inicial")
                 for registro in self.filas[:]:
                     self.quitar_fila(registro)
-                for fila in datos["insumos"]:
+                for fila in datos.get("insumos", ()):
                     self.agregar_fila(fila)
             self.cambiar_modo()
         finally:
             self.actualizando = False
         self.invalidar(0)
+        self.lienzos[0].yview_moveto(0)
+        self.lienzos[1].yview_moveto(0)
         self.mostrar_etapa(0)
         self.borrador = identificador is None
+
+    def estado_sesion(self):
+        """Conserva las entradas tal como se escribieron, aunque todavía no sean válidas."""
+        return dict(titulo=self.titulo.get(), enunciado=self.enunciado.get("1.0", "end-1c"),
+                    datos=self.datos_del_modo(self.modo_actual), identificador=self.identificador,
+                    borrador=self.borrador or bool(self.enunciado.edit_modified()),
+                    borradores=self.borradores_modo.copy(), etapa=min(self.etapa, 1),
+                    escenario=self.escenario.get() if self.modulo.tabla_insumos else None)
+
+    def restaurar_sesion(self, estado):
+        self.cargar_datos(estado["titulo"], estado["enunciado"], estado["datos"], estado["identificador"])
+        self.borrador = estado["borrador"]
+        self.borradores_modo = estado["borradores"]
+        if self.modo_actual == "Comparar alternativas":
+            self.escenario.set(estado["escenario"])
+            self.organizar_tabla()
+        if estado["etapa"] == 1:
+            self.habilitada = 1
+            self.mostrar_etapa(1)
 
     def recoger_datos(self):
         return self.datos_del_modo(self.objetivo.get())
@@ -858,8 +890,11 @@ class Panel(FondoAmbiental):
         habilitar_desplazamiento(self.revision, self.lienzos[2])
 
     def mostrar_etapa(self, etapa):
+        if self.etapa == 0:
+            self.enunciado_modificado()
         if not 0 <= etapa <= self.habilitada:
             return False
+        cerrar_opciones(self)
         if etapa == 3:
             self.renderizar_paso()
         self.etapa = etapa
@@ -870,14 +905,36 @@ class Panel(FondoAmbiental):
             self.posicionar_etapa(etapa)
         self.actualizar_navegacion()
         if etapa == 0:
-            self.entrada_titulo.focus_set()
+            self.enfocar(self.entrada_titulo)
         elif etapa == 1:
-            self.entradas[0].focus_set()
+            entrada = next((c for c in self.entradas if not c.instate(("readonly",)) and
+                            not c.instate(("disabled",))), self.siguiente)
+            self.enfocar(entrada)
             if self.actualizar_vista is None:
                 self.actualizar_vista = self.after_idle(self.previsualizar)
         else:
-            self.siguiente.focus_set()
+            self.enfocar(self.siguiente)
         return True
+
+    def enfocar(self, control):
+        self.foco_pendiente = control
+        self.aplicar_foco(control)
+
+    def enfocar_al_mapear(self, evento):
+        if self.foco_pendiente is evento.widget:
+            # Espera a que se complete el mapeo del módulo y que su ventana reciba el foco.
+            self.after_idle(self.aplicar_foco, evento.widget)
+
+    def enfocar_panel(self, evento):
+        if self.foco_pendiente is not None:
+            self.after_idle(self.aplicar_foco, self.foco_pendiente)
+
+    def aplicar_foco(self, control):
+        # Tk en Windows puede haber mapeado el control antes de considerarlo visible.
+        if (self.foco_pendiente is control and self.winfo_manager() == "place"
+                and control.winfo_exists() and control.winfo_ismapped()):
+            self.foco_pendiente = None
+            control.focus_set()
 
     def posicionar_etapa(self, etapa, destino=None):
         """Posiciona el contenido con el tamaño ya calculado, sin esperar a la rueda."""
@@ -920,6 +977,8 @@ class Panel(FondoAmbiental):
     def avanzar(self):
         try:
             if self.etapa == 0:
+                # La notificación de Tk puede seguir en la cola al pulsar Continuar.
+                self.enunciado_modificado()
                 self.habilitada = max(self.habilitada, 1)
                 self.mostrar_etapa(1)
                 self.estado.set("")

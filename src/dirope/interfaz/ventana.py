@@ -20,26 +20,39 @@ from .componentes import (
 
 
 from .iconos import vincular_icono
-from .opciones import MenuRedondeado, SelectorRedondeado
+from .opciones import MenuRedondeado, SelectorRedondeado, cerrar_opciones
 from .redondeado import SuperficieCanvas
 from .tokens import ALTURAS
 from .fondos import FondoAmbiental, LienzoAmbiental
 
 
+def ejecutar(carpeta=None):
+    """Reconstruye Tk al refrescar, sin llevar controles ni eventos de una sesión a otra."""
+    sesion = None
+    while True:
+        app = Aplicacion(carpeta, sesion=sesion)
+        app.mainloop()
+        sesion = app.reinicio
+        if sesion is None:
+            return
+        app.destroy()
+
+
 class Aplicacion(tk.Tk):
-    def __init__(self, carpeta=None):
+    def __init__(self, carpeta=None, *, sesion=None):
         super().__init__()
+        self.reinicio = None
         self.title("DIROPE Calc | Dirección de Operaciones")
         ancho, alto = min(1400, self.winfo_screenwidth() - 60), min(940, self.winfo_screenheight() - 90)
-        self.geometry(f"{ancho}x{alto}")
+        self.geometry(sesion["geometria"] if sesion else f"{ancho}x{alto}")
         self.minsize(min(960, ancho), min(580, alto))
         self.historial = Historial(carpeta or carpeta_local())
         self.preferencias = Preferencias(self.historial.carpeta)
-        self.nombre_tema = self.preferencias.leer_tema()
+        self.nombre_tema = sesion["tema"] if sesion else self.preferencias.leer_tema()
         self.tema = tk.StringVar(value=self.nombre_tema)
         configurar_estilos(self)
-        self.decimales = tk.IntVar(value=6)
-        self.movimiento = tk.BooleanVar(value=False)
+        self.decimales = tk.IntVar(value=sesion["decimales"] if sesion else 6)
+        self.movimiento = tk.BooleanVar(value=sesion["movimiento"] if sesion else False)
         self.activo = None
         self.botones_nav = {}
         self.cabecera = SuperficieCanvas(self, "cabecera", ALTURAS["cabecera"])
@@ -88,6 +101,9 @@ class Aplicacion(tk.Tk):
             ("Información y diagnóstico", self.mostrar_diagnostico),
         ], style="HeaderMenu.TButton")
         menu_ajustes.pack(side="left", padx=(12, 0))
+        self.boton_refrescar = ttk.Button(ajustes, text="Refrescar aplicación", style="HeaderMenu.TButton",
+                                         command=self.refrescar_app)
+        self.boton_refrescar.pack(side="left", padx=(8, 0))
         self.contenido = TransicionPaginas(zona, self.movimiento)
         self.contenido.pack(fill="both", expand=True)
         self.inicio = self.construir_inicio()
@@ -95,7 +111,28 @@ class Aplicacion(tk.Tk):
         self.protocol("WM_DELETE_WINDOW", self.cerrar)
         self.bind("<Return>", self.avanzar_activo)
         self.bind("<Alt-Home>", lambda e: self.mostrar(None))
-        self.mostrar(None)
+        self.bind_all("<Control-r>", self.refrescar_app)
+        if sesion:
+            for panel in self.paneles:
+                panel.restaurar_sesion(sesion["paneles"][panel.modulo.clave])
+        self.mostrar(sesion["activo"] if sesion else None)
+
+    def refrescar_app(self, evento=None):
+        """Solicita recrear la interfaz sin guardar ni descartar entradas en edición."""
+        if self.reinicio is not None:
+            return "break"
+        cerrar_opciones(self)
+        try:
+            paneles = {p.modulo.clave: p.estado_sesion() for p in self.paneles}
+            self.reinicio = dict(paneles=paneles, activo=self.activo, geometria=self.geometry(),
+                                 tema=self.nombre_tema, decimales=self.decimales.get(), movimiento=self.movimiento.get())
+        except (tk.TclError, ValueError, KeyError):
+            logging.exception("No se pudo conservar la sesión para refrescar DIROPE Calc")
+            messagebox.showwarning("No se pudo refrescar", "No se pudo conservar la sesión. Se dejó la aplicación abierta. "
+                                   "Los cálculos guardados siguen en tu biblioteca.", parent=self)
+        else:
+            self.quit()
+        return "break"
 
     def construir_inicio(self):
         contenedor, pagina, lienzo = pagina_desplazable(self.contenido)
@@ -182,6 +219,7 @@ class Aplicacion(tk.Tk):
         return True
 
     def mostrar(self, clave):
+        cerrar_opciones(self)
         self.activo = clave
         for identificador, boton in self.botones_nav.items():
             boton.configure(style="NavActive.TButton" if identificador == clave else "Nav.TButton")
@@ -367,7 +405,7 @@ class Aplicacion(tk.Tk):
                 return
             caso = casos[int(lista.selection()[0])]
             panel = next(p for p in self.paneles if p.modulo.clave == caso["modulo"])
-            if panel.confirmar_reemplazo():
+            if panel.confirmar_reemplazo(ventana):
                 panel.cargar_datos(caso["nombre"], caso["enunciado"], caso["datos"])
                 self.mostrar(caso["modulo"])
                 ventana.destroy()
@@ -397,7 +435,7 @@ class Aplicacion(tk.Tk):
         except (OSError, ValueError, TypeError, RecursionError) as error:
             messagebox.showerror("No se pudo abrir el cálculo", str(error), parent=padre or self)
             return False
-        if not panel.confirmar_reemplazo():
+        if not panel.confirmar_reemplazo(padre):
             return False
         panel.cargar_datos(registro["nombre"], registro["enunciado"], datos, identificador)
         self.mostrar(panel.modulo.clave)
@@ -489,12 +527,15 @@ class Aplicacion(tk.Tk):
         logging.error("Entorno del error:\n%s", informacion_entorno(self, carpeta_datos=self.historial.carpeta))
         self.aviso_error_abierto = True
         try:
-            messagebox.showerror("No se pudo completar la operación",
+            cerrar_opciones(self)
+            refrescar = messagebox.askyesno("No se pudo completar la operación",
                                  "Ocurrió un error inesperado. No es un aviso de validación de datos.\n\n"
                                  f"Detalle técnico: {tipo.__name__}: {valor}\n\n"
                                  f"Registro: {carpeta_local() / 'registro.log'}\n\n"
-                                 "Abre Ajustes → Información y diagnóstico para copiar las versiones del equipo. "
-                                 "Comparte ese diagnóstico y el error reciente del registro con quien mantiene la aplicación.", parent=self)
+                                 "Puedes copiar el diagnóstico en Ajustes → Información y diagnóstico.\n\n"
+                                 "¿Refrescar la aplicación conservando los datos y borradores?", icon="error", parent=self)
+            if refrescar:
+                self.refrescar_app()
         finally:
             self.aviso_error_abierto = False
 

@@ -8,7 +8,7 @@ const borradores = new Map();
 const modos = [];
 const revisados = new Set();
 let worker, espera, activo, listo = false, pendiente = null, secuencia = 0, informeURL;
-let revision, demorar, mostrarTodo = false, editado = false;
+let revision, demorar, esperaCalculo, mostrarTodo = false, editado = false;
 
 function nodo(etiqueta, clase, texto) {
   const elemento = document.createElement(etiqueta);
@@ -20,22 +20,28 @@ function nodo(etiqueta, clase, texto) {
 function estado(mensaje, fallo = false) {
   $("estado").textContent = mensaje;
   $("estado").parentElement.classList.toggle("fallo", fallo);
+  $("refrescar").hidden = !listo;
   $("reintentar").hidden = !fallo;
 }
 
+function detenerMotor() {
+  if (listo) guardarBorrador();
+  listo = false;
+  clearTimeout(espera);
+  worker?.terminate();
+  worker = undefined;
+  invalidar();
+  $("controles").disabled = true;
+}
+
+function fallo(mensaje = "No se pudo cargar el motor. Revisa la conexión, reintenta o descarga el ZIP de escritorio.") {
+  detenerMotor();
+  estado(mensaje, true);
+}
+
 function arrancar() {
+  detenerMotor();
   estado("Cargando el motor de cálculo. La primera apertura necesita internet y puede tardar.");
-  const fallo = (mensaje = "No se pudo cargar el motor. Revisa la conexión, reintenta o descarga el ZIP de escritorio.") => {
-    clearTimeout(espera);
-    worker?.terminate();
-    worker = undefined;
-    listo = false;
-    pendiente = null;
-    $("controles").disabled = true;
-    $("calcular").disabled = false;
-    $("validacion").textContent = "";
-    estado(mensaje, true);
-  };
   if (location.protocol === "file:") {
     fallo("Abre DIROPE desde GitHub Pages o un servidor web; no desde un archivo HTML local.");
     return;
@@ -45,16 +51,21 @@ function arrancar() {
     return;
   }
   try {
-    worker = new Worker(new URL("motor.js", location.href));
+    const motor = new Worker(new URL("motor.js", location.href));
+    worker = motor;
     espera = setTimeout(() => fallo("El motor tardó demasiado. Revisa la conexión y reintenta, o usa el ZIP de escritorio."), 90000);
-    worker.onerror = () => fallo("Se interrumpió el motor. Reintenta para continuar o usa el ZIP de escritorio.");
-    worker.onmessageerror = () => fallo();
-    worker.onmessage = ({ data }) => {
-      if (data.tipo === "fallo") fallo();
+    motor.onerror = () => {
+      if (worker === motor) fallo("Se interrumpió el motor. Reintenta para continuar o usa el ZIP de escritorio.");
+    };
+    motor.onmessageerror = () => {
+      if (worker === motor) fallo();
+    };
+    motor.onmessage = ({ data }) => {
+      if (worker !== motor) return;
+      if (data.tipo === "fallo") return fallo();
       if (data.tipo === "listo") {
         clearTimeout(espera);
         const anterior = activo;
-        if (anterior !== undefined) guardarBorrador();
         const orden = document.createDocumentFragment();
         modos.length = 0;
         for (const modulo of data.catalogo.modulos) {
@@ -101,6 +112,7 @@ function limpiarErrores() {
 
 function invalidar() {
   clearTimeout(demorar);
+  clearTimeout(esperaCalculo);
   revision = null;
   pendiente = null;
   $("calcular").disabled = false;
@@ -301,6 +313,7 @@ function mostrarErrores(errores, enfocar, mensaje) {
 }
 
 function presentar(resultado) {
+  clearTimeout(esperaCalculo);
   pendiente = null;
   $("calcular").disabled = false;
   if (resultado.errores || resultado.mensaje) {
@@ -322,6 +335,7 @@ function presentar(resultado) {
 }
 
 $("reintentar").addEventListener("click", arrancar);
+$("refrescar").addEventListener("click", arrancar);
 metodo.addEventListener("change", () => {
   guardarBorrador();
   mostrarModo();
@@ -362,6 +376,7 @@ form.addEventListener("submit", evento => {
   $("validacion").textContent = "Calculando…";
   $("calcular").disabled = true;
   pendiente = ++secuencia;
+  esperaCalculo = setTimeout(() => fallo("El cálculo tardó demasiado. Se conservan tus datos: pulsa Reintentar para recuperar el motor."), 30000);
   worker.postMessage({ tipo: "calcular", id: pendiente, solicitud: leerEjercicio() });
 });
 

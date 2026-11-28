@@ -6,13 +6,19 @@ from tkinter import ttk
 from .temas import vincular_colores
 
 
+def cerrar_opciones(widget):
+    """Cierra solo el menú propio, sin interferir con diálogos modales de Tk."""
+    actual = getattr(widget._root(), "opciones_abiertas", None)
+    if actual is not None:
+        actual.cerrar(restaurar=False)
+
+
 class Opciones(tk.Toplevel):
     def __init__(self, origen, opciones, elegido=None):
         self.origen = origen
         raiz = origen._root()
-        anterior = getattr(raiz, "opciones_abiertas", None)
-        if anterior is not None:
-            anterior.cerrar()
+        cerrar_opciones(raiz)
+        self.foco_anterior = origen.focus_get()
         super().__init__(origen)
         raiz.opciones_abiertas = self
         self.withdraw()
@@ -46,6 +52,7 @@ class Opciones(tk.Toplevel):
         self.bind("<Button-4>", self.rueda)
         self.bind("<Button-5>", self.rueda)
         self.bind("<ButtonPress-1>", self.clic_exterior, add="+")
+        self.bind("<FocusOut>", self.comprobar_foco, add="+")
         self.bind("<Destroy>", self.liberar, add="+")
         self.update_idletasks()
         x, y0 = origen.winfo_rootx(), origen.winfo_rooty()
@@ -101,6 +108,16 @@ class Opciones(tk.Toplevel):
         if not (0 <= x < self.winfo_width() and 0 <= y < self.winfo_height()):
             return self.cancelar()
 
+    def comprobar_foco(self, evento):
+        # Al pasar de una opción a otra, FocusOut llega antes que FocusIn.
+        def cerrar_si_salio():
+            if self.winfo_exists():
+                foco = self.focus_get()
+                if foco is None or foco.winfo_toplevel() is not self:
+                    self.cerrar(restaurar=False)
+
+        self._root().after_idle(cerrar_si_salio)
+
     def elegir(self, accion):
         self.cerrar()
         accion()
@@ -111,9 +128,20 @@ class Opciones(tk.Toplevel):
 
     def cerrar(self, restaurar=True):
         if self.winfo_exists():
+            foco = self.focus_get()
+            if self.grab_current() is self:
+                self.grab_release()
+            # En Windows, destruir la ventana enfocada antes de transferir el foco
+            # puede dejar el teclado fuera de DIROPE hasta el siguiente clic.
+            if foco is not None and foco.winfo_toplevel() is self and self.origen.winfo_exists():
+                ventana = self.origen.winfo_toplevel()
+                destino = self.origen if restaurar else self.foco_anterior
+                if (destino is None or not destino.winfo_exists() or not destino.winfo_viewable()
+                        or destino.winfo_toplevel() is not ventana):
+                    destino = ventana
+                if destino.winfo_viewable():
+                    destino.focus_force()
             self.destroy()
-        if restaurar and self.origen.winfo_exists() and self.origen.winfo_viewable():
-            self.origen.focus_set()
 
     def liberar(self, evento):
         if evento.widget is self:

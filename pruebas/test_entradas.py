@@ -192,6 +192,80 @@ class EntradasInterfaz(unittest.TestCase):
         self.assertEqual(panel.paso_actual, 1)
         self.assertEqual(self.errores, [])
 
+    def test_teclado_tras_cambios_rapidos_de_ejercicio_y_menus(self):
+        from dirope.practica_inicial import casos_complementarios, casos_practica
+        app = self.app
+        app.deiconify()
+        app.geometry("960x600")
+        app.update()
+        app.focus_force()
+        oficiales, extras = casos_practica(), casos_complementarios()
+        # Incluye cambios dentro del mismo modo, entre modos y entre módulos.
+        casos = [oficiales[i] for i in (0, 1, 2, 3, 5, 6, 4)] + extras
+        for caso in casos:
+            with self.subTest(caso=caso["codigo"]):
+                panel = next(p for p in app.paneles if p.modulo.clave == caso["modulo"])
+                app.selector_tema.abrir()
+                app.update()
+                self.assertIs(app.grab_current(), app.opciones_abiertas)
+                self.assertIsNotNone(app.grab_current())
+
+                def aceptar(*_, parent):
+                    self.assertIs(parent, app)
+                    self.assertIsNone(app.grab_current())
+                    return True
+
+                with patch("tkinter.messagebox.askyesno", side_effect=aceptar):
+                    self.assertTrue(app.abrir_practica(caso))
+                # Entrar a Datos sin dar tiempo a mapear el planteamiento anterior.
+                self.assertTrue(panel.avanzar())
+                app.update()
+                self.assertIsNone(app.grab_current())
+                self.assertIsNone(app.opciones_abiertas)
+                entrada = app.focus_get()
+                self.assertIn(entrada, panel.entradas)
+                self.assertFalse(entrada.instate(("readonly",)))
+                self.assertFalse(entrada.instate(("disabled",)))
+                anterior = entrada.get()
+                entrada.selection_clear()
+                entrada.icursor("end")
+                entrada.event_generate("<KeyPress-7>")
+                app.update()
+                self.assertEqual(entrada.get(), anterior + "7")
+        self.assertEqual(self.errores, [])
+
+    def test_cancelar_reemplazo_no_cambia_datos_ni_deja_un_menu_capturando(self):
+        from dirope.practica_inicial import casos_practica
+        primero, segundo = casos_practica()[:2]
+        self.app.deiconify()
+        self.app.update()
+        self.assertTrue(self.app.abrir_practica(primero))
+        panel = self.app.paneles[0]
+        self.assertTrue(panel.avanzar())
+        self.app.update()
+        panel.variables["antes"].set("2,5")
+        antes = panel.recoger_datos()
+        self.app.selector_tema.abrir()
+        self.app.update()
+        with patch("tkinter.messagebox.askyesno", return_value=False):
+            self.assertFalse(self.app.abrir_practica(segundo))
+        self.app.update()
+        self.assertIsNone(self.app.grab_current())
+        self.assertEqual(panel.etapa, 1)
+        self.assertEqual(panel.recoger_datos(), antes)
+        self.assertEqual(self.errores, [])
+
+    def test_editar_enunciado_y_continuar_sin_esperar_no_saca_de_datos(self):
+        from dirope.practica_inicial import casos_practica
+        self.assertTrue(self.app.abrir_practica(casos_practica()[0]))
+        panel = self.app.paneles[0]
+        panel.enunciado.insert("end", " Nota de la práctica.")
+        self.assertTrue(panel.avanzar())
+        self.app.update()
+        self.assertEqual(panel.etapa, 1)
+        self.assertTrue(panel.borrador)
+        self.assertEqual(self.errores, [])
+
     def test_tema_aurora_persistencia_y_campos_sin_perder_datos(self):
         caso = generar_banco(1)[0]
         panel = self.app.paneles[0]
@@ -306,13 +380,15 @@ class EntradasInterfaz(unittest.TestCase):
 
     def test_dialogo_de_error_identifica_registro_y_detalle(self):
         from dirope.interfaz.ventana import Aplicacion
-        with patch("dirope.interfaz.ventana.messagebox.showerror") as aviso, \
+        with patch("dirope.interfaz.ventana.messagebox.askyesno", return_value=False) as aviso, \
              patch("dirope.interfaz.ventana.logging.error"):
             Aplicacion.report_callback_exception(self.app, ValueError, ValueError("Fallo reproducido"), None)
         texto = aviso.call_args.args[1]
         self.assertIn("ValueError: Fallo reproducido", texto)
         self.assertIn("registro.log", texto)
         self.assertIn("Información y diagnóstico", texto)
+        self.assertIn("¿Refrescar la aplicación", texto)
+        self.assertIsNone(self.app.reinicio)
         ventana = self.app.mostrar_diagnostico()
         self.app.update_idletasks()
         self.assertEqual(ventana.title(), "Información y diagnóstico")

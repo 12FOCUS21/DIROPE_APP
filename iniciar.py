@@ -24,9 +24,12 @@ def main():
     carpeta.mkdir(parents=True, exist_ok=True)
     logging.basicConfig(filename=carpeta / "registro.log", encoding="utf-8", level=logging.ERROR,
                         format="%(asctime)s %(levelname)s %(message)s")
-    from dirope.interfaz.ventana import Aplicacion
-    temporal_pruebas = TemporaryDirectory() if opciones.comprobar_interfaz else None
-    app = Aplicacion(Path(temporal_pruebas.name) if temporal_pruebas else None)
+    from dirope.interfaz.ventana import Aplicacion, ejecutar
+    if not opciones.comprobar_interfaz:
+        ejecutar(carpeta)
+        return
+    temporal_pruebas = TemporaryDirectory()
+    app = Aplicacion(Path(temporal_pruebas.name))
     try:
         if opciones.comprobar_interfaz:
             from unittest.mock import patch
@@ -323,22 +326,19 @@ def main():
                 practica = guardar_practica(app.historial)
                 for registro in practica:
                     assert app.abrir_guardado(registro["id"])
-                assert len(app.historial.listar()[0]) == 9
+                assert len(app.historial.listar()[0]) == len(practica)
                 app.destroy()
                 app = Aplicacion(carpeta_prueba / "calculos")
                 app.report_callback_exception = lambda tipo, error, traza: errores_interfaz.append(error)
                 app.withdraw()
                 assert app.nombre_tema == "Oscuro" and app.tema.get() == "Oscuro"
-                assert len(app.historial.listar()[0]) == 9
+                assert len(app.historial.listar()[0]) == len(practica)
             assert not errores_interfaz, errores_interfaz
             print(f"Interfaz verificada: {total} ejemplos, datos propios, despeje, duplicación de escenario, "
                   "navegación, borradores, acceso directo, persistencia, informes, gráficos y tamaños 960×600 y 1280×760.")
-        else:
-            app.mainloop()
     finally:
-        if opciones.comprobar_interfaz:
-            app.destroy()
-            temporal_pruebas.cleanup()
+        app.destroy()
+        temporal_pruebas.cleanup()
 
 
 if __name__ == "__main__":

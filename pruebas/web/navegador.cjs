@@ -46,6 +46,13 @@ async function probar(tipo, local) {
     }
     const context = await browser.newContext({ viewport: { width: 360, height: 780 } });
     const page = await context.newPage();
+    await page.clock.install();
+    await page.addInitScript(() => {
+      const enviar = Worker.prototype.postMessage;
+      Worker.prototype.postMessage = function (mensaje) {
+        if (!window.simularMotorBloqueado || mensaje.tipo !== "calcular") enviar.call(this, mensaje);
+      };
+    });
     const errores = [];
     const solicitudes = [];
     context.on("request", solicitud => {
@@ -117,8 +124,33 @@ async function probar(tipo, local) {
     assert.match(await page.locator("#entrada-produccion_otra-error").textContent(), /Alternativa 2/);
     assert.equal(await filas.last().getByText("Costo de una unidad.", { exact: false }).isVisible(), true);
     assert.equal(solicitudes.length, numeroSolicitudes, "Calcular no debe generar solicitudes de red");
+
+    // Bloquear la respuesta, reiniciar durante el cálculo y volver a editar sin perder borradores.
+    const produccionAlterna = page.locator("#entrada-produccion_otra");
+    await produccionAlterna.fill("2,5");
+    await page.evaluate(() => { window.simularMotorBloqueado = true; });
+    await page.locator("#calcular").click();
+    await page.locator("#refrescar").click();
+    await listo(page);
+    assert.equal(await produccionAlterna.inputValue(), "2,5");
+    assert.equal(await filas.last().getByLabel("Escenario", { exact: true }).inputValue(), "Alternativa 2");
+    await placas.click();
+    await noConformes.fill("4");
+    await page.locator("#calcular").click();
+    assert.match(await page.locator("#validacion").textContent(), /Calculando/);
+    await page.clock.fastForward(31000);
+    await page.locator("#reintentar").waitFor({ state: "visible" });
+    assert.match(await page.locator("#estado").textContent(), /cálculo tardó demasiado/);
+    await page.evaluate(() => { window.simularMotorBloqueado = false; });
+    await page.locator("#reintentar").click();
+    await listo(page);
+    assert.equal(await noConformes.inputValue(), "4");
+    await page.locator("#calcular").click();
+    await page.frameLocator("#informe").locator(".leyenda-formula").first().waitFor();
+    await page.locator("#metodo").selectOption({ label: "Comparar alternativas" });
+    assert.equal(await produccionAlterna.inputValue(), "2,5");
     assert.deepEqual(errores, []);
-    console.log(`${tipo}: carga${process.env.DIROPE_URL ? " pública" : ", fallo y reintento"}, 10 métodos, práctica, correcciones, descarga y ancho móvil verificados.`);
+    console.log(`${tipo}: 10 métodos, práctica, validación, descarga, móvil y recuperación con borradores verificados.`);
   } finally {
     await browser.close();
   }

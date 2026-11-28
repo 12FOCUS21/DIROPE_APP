@@ -23,6 +23,8 @@ En Windows x64 con CPython 3.10–3.14, el ZIP incluye los paquetes para instala
 
 ## Si algo no abre
 
+- **Si un campo no responde o un cálculo se queda esperando**, pulsa **Refrescar aplicación**. En escritorio está en la cabecera y también se activa con **Ctrl+R**: abre de nuevo la interfaz y conserva los datos, los borradores y la biblioteca. En la web recarga el motor sin cerrar la pestaña ni borrar los borradores; si el motor falla, usa **Reintentar**. No recargues la pestaña con el navegador si quieres conservar lo que escribiste.
+- El botón de escritorio necesita que la ventana aún responda. Si Windows indica que no responde y tienes que cerrarla, los cálculos guardados se conservan, pero puedes perder lo que todavía no guardaste.
 - Comprueba que extrajiste `iniciar.py`, `preparar.py`, `src/` y `dependencias/` junto al lanzador.
 - Usa `Abrir_programa.bat --diagnostico` en Windows, o `python3 iniciar.py --diagnostico` en macOS/Linux. Dentro de la app está en **Ajustes → Información y diagnóstico**.
 - Si aparece un error al pulsar un botón, anota la acción y adjunta el fragmento reciente de `registro.log`. El diagnóstico indica la ruta. No compartas la carpeta de datos completa.
