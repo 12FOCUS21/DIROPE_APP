@@ -50,9 +50,16 @@ La revisión de conformidad corrigió una excepción reproducible al introducir 
 - En Windows con Python 3.12 se compararon cinco arranques por versión, en procesos nuevos y con bibliotecas temporales vacías. Desde la creación de la aplicación hasta completar las tareas iniciales de Tk, la mediana bajó de **2,50 s** (v0.2.4) a **0,96 s**. Se excluyeron la importación inicial y el lanzador de paquetes. Los tiempos pueden variar según el equipo.
 - En Chromium, Firefox y WebKit se mantuvo detenido el inicio de Pyodide mientras se abría y editaba un ejercicio. Al liberar la carga, el formulario conservó los cambios y el foco, y pudo calcular. También se comprobó la edición durante un fallo de carga y su recuperación.
 
+## Fórmulas, resultados y unidades
+
+- Se comprueba la unidad del resultado y del gráfico para los diez métodos. En una comparación con productividad inicial cero no se ofrece un porcentaje: el resultado principal es la diferencia de productividad, no la diferencia de producción.
+- Las sustituciones del banco de 1 000 casos se vuelven a evaluar desde su notación. Hay pruebas específicas para operandos diminutos, porcentajes frente a puntos porcentuales, unidades compuestas y redondeo de personal junto a un entero exacto.
+- Los siete ejercicios del curso tienen pruebas de orden de los pasos principales. La productividad laboral de Lakefront aparece en el desarrollo guiado y el cambio de horas-persona precede al cálculo de personal adicional cuando no se declara una plantilla.
+- En los informes, la fórmula, la sustitución y el resultado permanecen juntos. El PDF dibuja fracciones y signos de techo cuando caben; para expresiones largas usa texto ajustable. El HTML mantiene las expresiones anchas dentro de su propio recuadro.
+
 ## Protección y mantenimiento
 
-- Núcleo, formato e informes separados de Tkinter; no se modificaron las fórmulas de cálculo.
+- Núcleo, formato e informes separados de Tkinter.
 - Ejecución local sin internet. ReportLab sigue siendo opcional y no se añadieron dependencias.
 - Informes escritos en un temporal junto al destino y reemplazados solo al completarse.
 - Descripciones centralizadas y pruebas de cobertura de términos en las fórmulas actuales. Los símbolos nuevos requieren descripción explícita.

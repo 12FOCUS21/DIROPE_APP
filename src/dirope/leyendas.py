@@ -2,6 +2,8 @@
 
 import re
 
+from .notacion import SIGNOS_EXPONENTE
+
 
 ELEMENTOS = {
     "Q": "Cantidad producida; en capacidad, producción actual del período.",
@@ -12,6 +14,7 @@ ELEMENTOS = {
     "PM": "Productividad multifactor: producción por unidad monetaria del costo total.",
     "PL": "Productividad laboral: producción por unidad del insumo laboral indicado.",
     "PL$": "Producción por unidad monetaria de costo laboral.",
+    "PL por costo": "Producción por unidad monetaria del costo de la mano de obra.",
     "C": "Costo total de los insumos, en una moneda común; en una partida, costo de ese recurso.",
     "Cᵢ": "Costo del insumo i, expresado en la misma moneda que los demás.",
     "V": "Valor monetario de la producción; en una categoría, valor de esa categoría.",
@@ -94,6 +97,7 @@ def elementos_formula(formula):
 
 def operadores_expresion(expresion):
     """Explica operaciones también cuando los símbolos se sustituyen por números."""
+    expresion = SIGNOS_EXPONENTE.sub("e", expresion)
     claves = dict.fromkeys("(…)" if c in "()" else c for c in expresion if c in "=+−×/()%")
     return tuple((clave, OPERADORES[clave]) for clave in claves)
 

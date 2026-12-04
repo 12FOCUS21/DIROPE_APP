@@ -106,7 +106,11 @@ async function probar(tipo, local) {
       await page.locator("#cargar").click();
       await page.locator("#calcular").click();
       await page.locator("#resultado").waitFor({ state: "visible", timeout: 10000 });
-      await page.frameLocator("#informe").locator(".leyenda-formula").first().waitFor({ state: "visible" });
+      const informe = page.frameLocator("#informe");
+      await informe.locator(".leyenda-formula").first().waitFor({ state: "visible" });
+      const respuesta = informe.locator("#procedimiento .calculos .respuesta").first();
+      assert.match(await respuesta.textContent(), /Resultado:.*\d/);
+      assert.equal(await respuesta.evaluate(el => el.ownerDocument.documentElement.scrollWidth <= el.ownerDocument.documentElement.clientWidth), true);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     }
 

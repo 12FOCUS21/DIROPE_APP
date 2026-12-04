@@ -12,7 +12,7 @@ from .opciones import MenuRedondeado, SelectorRedondeado, cerrar_opciones
 
 from ..analisis import analizar_datos, describir_ejemplo
 from ..formato import numero
-from ..informe import PDFNoDisponible, guardar_informe_html, informe_html, informe_pdf, secciones_informe
+from ..informe import PDFNoDisponible, guardar_informe_html, informe_html, informe_pdf, secciones_informe, valor_paso
 from ..modulos.variantes import costo_fila
 from ..modulos.campos import CAMPOS_COMUNES, MODOS, GRUPOS_DATOS, grupos_datos
 from .componentes import (
@@ -535,6 +535,7 @@ class Panel(FondoAmbiental):
         self.sustitucion_paso.pack(fill="x", pady=(0, 7))
         self.valor_paso = ttk.Label(self.tarjeta_paso, style="Kpi.TLabel", wraplength=560)
         self.valor_paso.pack(anchor="w")
+        self.tarjeta_paso.bind("<Configure>", lambda e: self.ajustar_ayuda(e, self.valor_paso), add="+")
         self.leyendas_paso.pack(fill="x", pady=(12, 0))
         self.boton_detalle = ttk.Button(pagina, text="Detalle del cálculo", command=self.mostrar_detalle)
         self.boton_detalle.pack(anchor="w", pady=8)
@@ -571,6 +572,8 @@ class Panel(FondoAmbiental):
             FormulaExplicada(self.detalle, paso.sustitucion, sustitucion=True).pack(fill="x", pady=(0, 8))
             ttk.Label(self.detalle, text=f"Resultado · {self.valor_mostrado(paso)}",
                       style="Card.TLabel").pack(anchor="w", pady=(0, 12))
+            if paso.explicacion:
+                ttk.Label(self.detalle, text=paso.explicacion, style="CardMuted.TLabel", wraplength=520).pack(anchor="w")
         habilitar_desplazamiento(self.detalle, self.lienzos[3])
 
     def construir_resultados(self):
@@ -1036,7 +1039,7 @@ class Panel(FondoAmbiental):
         self.titulo_paso.configure(text=paso.titulo)
         if paso.explicacion:
             self.explicacion_paso.configure(text=paso.explicacion)
-            self.explicacion_paso.pack(anchor="w", pady=(0, 6), after=self.titulo_paso)
+            self.explicacion_paso.pack(anchor="w", pady=(6, 0), after=self.valor_paso)
         else:
             self.explicacion_paso.pack_forget()
         self.formula_paso.presentar(paso.formula)
@@ -1045,9 +1048,7 @@ class Panel(FondoAmbiental):
         habilitar_desplazamiento(self.leyendas_paso, self.lienzos[3])
 
     def valor_mostrado(self, paso):
-        precision = 0 if paso.unidad == "personas" else self.decimales.get()
-        valor = numero(paso.resultado, precision)
-        return f"${valor}" if paso.unidad == "$" else f"{valor} {paso.unidad}"
+        return valor_paso(paso, self.decimales.get())
 
     def renderizar(self):
         if self.resultado is None:
