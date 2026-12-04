@@ -70,6 +70,8 @@ Las horas por trabajador y las horas-persona totales son variables distintas. El
 
 En **Resultados** puedes volver al procedimiento, copiar el informe y exportar a HTML o PDF.
 
+El desarrollo muestra la fórmula, los valores sustituidos y el resultado con su unidad. En capacidad se ven las cifras exactas que justifican redondear el personal hacia arriba. Un cambio de 94 % a 98 % de conformidad se muestra como **4 puntos porcentuales**; no se confunde con la variación porcentual de productividad.
+
 ### Recuperar la aplicación
 
 Si un control no responde, pulsa **Refrescar aplicación**. En escritorio también puedes usar **Ctrl+R**: reconstruye la interfaz y conserva los datos, los borradores y la biblioteca. En la web, el botón reinicia el motor sin cerrar la pestaña; si aparece un aviso de fallo, usa **Reintentar**. El botón de escritorio necesita que la ventana aún responda.

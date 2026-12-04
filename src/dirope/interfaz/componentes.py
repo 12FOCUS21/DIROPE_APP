@@ -3,7 +3,7 @@
 import tkinter as tk
 from tkinter import ttk, font
 
-from ..formato import numero
+from ..formato import SIMBOLOS_MONEDA, cifra_paso, numero, unir_unidad
 from .temas import paleta, vincular_colores, gestor, PALETAS
 from .tokens import TIPOGRAFIA
 from .redondeado import configurar_bordes
@@ -294,13 +294,13 @@ class Indicadores(ttk.Frame):
         self.columnas = 0
         for paso in pasos:
             tarjeta = ttk.Frame(self, style="Rounded.TFrame", padding=18)
-            precision = 0 if paso.unidad == "personas" else decimales
-            valor = numero(paso.resultado, precision)
-            if paso.unidad == "$":
-                valor = "$" + valor
+            simbolo = paso.unidad in SIMBOLOS_MONEDA
+            valor = cifra_paso(paso, decimales)
+            if simbolo:
+                valor = unir_unidad(valor, paso.unidad)
             ttk.Label(tarjeta, text=paso.titulo, style="CardMuted.TLabel", wraplength=170).pack(anchor="w")
             ttk.Label(tarjeta, text=valor, style="Kpi.TLabel", wraplength=240).pack(anchor="w", pady=(8, 2))
-            ttk.Label(tarjeta, text=paso.unidad if paso.unidad != "$" else "costo total ($)",
+            ttk.Label(tarjeta, text=f"Moneda: {paso.unidad}" if simbolo else paso.unidad,
                       style="CardMuted.TLabel", wraplength=170).pack(anchor="w")
             self.tarjetas.append(tarjeta)
         self.organizar(self.winfo_width())

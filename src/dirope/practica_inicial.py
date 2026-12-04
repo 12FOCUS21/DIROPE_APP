@@ -4,7 +4,7 @@ from dataclasses import asdict
 from uuid import NAMESPACE_URL, uuid5
 
 from .analisis import analizar_datos
-from .formato import numero
+from .informe import valor_paso
 from .leyendas import leyenda_formula, leyenda_sustitucion
 from .modulos import MODULOS
 from .modulos.campos import CAMPOS_COMUNES, MODOS
@@ -110,7 +110,7 @@ def resolver_caso(caso):
     for indice, paso in enumerate(resultado.pasos, 1):
         lineas.extend([f"{indice}. {paso.titulo}", paso.explicacion, paso.formula, leyenda_formula(paso.formula),
                        paso.sustitucion, leyenda_sustitucion(paso.sustitucion),
-                       f"Resultado: {numero(paso.resultado, 6)} {paso.unidad}", ""])
+                       f"Resultado: {valor_paso(paso, 6)}", ""])
     lineas.extend(["5. RESULTADOS", resultado.interpretacion])
     return {"resultado": asdict(resultado), "informe": "\n".join(lineas), "decimales": 6}
 

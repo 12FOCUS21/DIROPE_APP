@@ -6,8 +6,8 @@ import os
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
-from .formato import numero
-from .notacion import componer
+from .formato import cifra_paso, unir_unidad, valor_unidad
+from .notacion import PATRON_NUMERO, componer
 from .leyendas import (leyenda_formula, leyenda_sustitucion, elementos_formula,
                        elementos_sustitucion, operadores_expresion)
 
@@ -41,8 +41,7 @@ def guardar_informe_html(ruta, contenido):
 
 
 def valor_paso(paso, decimales):
-    cifra = numero(paso.resultado, 0 if paso.unidad == "personas" else decimales)
-    return f"${cifra}" if paso.unidad == "$" else f"{cifra} {paso.unidad}".strip()
+    return unir_unidad(cifra_paso(paso, decimales), paso.unidad)
 
 
 def indicadores_informe(resultado):
@@ -82,14 +81,23 @@ def formula_html(texto):
             token = nodo[1].strip()
             if token in ("=", "+", "−", "×"):
                 return f"<mo>{token}</mo>"
-            return f"<mtext>{escape(nodo[1])}</mtext>"
+            if PATRON_NUMERO.fullmatch(token):
+                mantisa, separador, potencia = token.lower().partition("e")
+                if separador:
+                    signo = "−" if potencia.startswith(("−", "-")) else ""
+                    potencia = potencia.lstrip("+−-").lstrip("0") or "0"
+                    return (f"<mrow><mn>{mantisa}</mn><mo>×</mo><msup><mn>10</mn>"
+                            f"<mn>{signo}{potencia}</mn></msup></mrow>")
+                return f"<mn>{token}</mn>"
+            return f"<mtext>{escape(token)}</mtext>"
         if tipo == "fraccion":
             return f"<mfrac>{construir(nodo[1])}{construir(nodo[2])}</mfrac>"
         if tipo == "grupo":
             return f'<mrow><mo stretchy="true">{nodo[1]}</mo>{construir(nodo[2])}<mo stretchy="true">{nodo[3]}</mo></mrow>'
         return "<mrow>" + "".join(construir(n) for n in nodo[1:]) + "</mrow>"
 
-    if "/" not in texto and "techo(" not in texto:
+    if "/" not in texto and "techo(" not in texto and len(texto) > 45:
+        # Las sumas extensas de partidas pueden ocupar varias líneas sin recortar los datos.
         return f"<code>{escape(texto)}</code>"
     return f'<math aria-label="{escape(texto)}">{construir(componer(texto))}</math>'
 
@@ -103,17 +111,21 @@ def grupos_explicacion(formula, sustitucion=""):
             ("Operaciones y lectura", tuple((k, v) for k, v in operaciones.items() if k not in claves)))
 
 
-def panel_formula_html(formula, sustitucion=None):
+def panel_formula_html(formula, sustitucion=None, respuesta=None, explicacion=""):
     """Panel adaptable: operación a la izquierda y tarjetas semánticas a la derecha."""
     grupos = []
     for titulo, elementos in grupos_explicacion(formula, sustitucion or ""):
         if elementos:
             tarjetas = "".join(f'<div><dt>{escape(k)}</dt><dd>{escape(v)}</dd></div>' for k, v in elementos)
             grupos.append(f'<section class="grupo-leyenda"><h4>{escape(titulo)}</h4><dl>{tarjetas}</dl></section>')
-    reemplazo = (f'<div class="calculo"><h4>Sustitución</h4>{formula_html(sustitucion)}</div>'
+    reemplazo = (f'<div class="calculo"><h4>Sustitución</h4><div class="expresion" tabindex="0" '
+                 f'aria-label="Sustitución numérica">{formula_html(sustitucion)}</div></div>'
                  if sustitucion is not None else "")
+    valor = f'<p class="respuesta"><strong>Resultado:</strong> {escape(respuesta)}</p>' if respuesta is not None else ""
+    guia = f'<p class="guia-paso">{escape(explicacion)}</p>' if explicacion else ""
     return (f'<div class="desarrollo-grid"><div class="calculos"><div class="calculo">'
-            f'<h4>Fórmula</h4>{formula_html(formula)}</div>{reemplazo}</div>'
+            f'<h4>Fórmula</h4><div class="expresion" tabindex="0" aria-label="Fórmula matemática">'
+            f'{formula_html(formula)}</div></div>{reemplazo}{valor}{guia}</div>'
             f'<aside class="leyenda-formula" aria-label="Explicación de los elementos">{"".join(grupos)}</aside></div>')
 
 
@@ -124,12 +136,11 @@ def informe_html(titulo, enunciado, analisis, resultado, decimales):
     supuestos = "".join(f"<li>{escape(s)}</li>" for s in analisis.perfil.supuestos)
     pasos = []
     for indice, paso in enumerate(resultado.pasos, 1):
-        explicacion = f'<p>{escape(paso.explicacion)}</p>' if paso.explicacion else ""
+        rotulo = "Detalle" if paso.auxiliar else "Paso"
         pasos.append(
-            f'<li class="paso" id="paso-{indice}"><p class="rotulo">Paso {indice}</p>'
-            f'<h3>{escape(paso.titulo)}</h3>{explicacion}'
-            f'{panel_formula_html(paso.formula, paso.sustitucion)}'
-            f'<p class="respuesta"><strong>Resultado:</strong> {escape(valor_paso(paso, decimales))}</p></li>'
+            f'<li class="paso" id="paso-{indice}"><p class="rotulo">{rotulo} {indice}</p>'
+            f'<h3>{escape(paso.titulo)}</h3>'
+            f'{panel_formula_html(paso.formula, paso.sustitucion, valor_paso(paso, decimales), paso.explicacion)}</li>'
         )
     indicadores = "".join(f'<div><dt>{escape(p.titulo)}</dt><dd>{escape(valor_paso(p, decimales))}</dd></div>'
                           for p in indicadores_informe(resultado))
@@ -153,8 +164,8 @@ def informe_html(titulo, enunciado, analisis, resultado, decimales):
         barras = []
         for nombre, valor in resultado.serie:
             ancho = valor / limite * 100 if limite else 0
-            etiqueta = (numero(ancho, decimales) + " %" if resultado.tipo_grafico == "composicion"
-                        else numero(valor, decimales) + " " + resultado.unidad_grafico)
+            etiqueta = (valor_unidad(ancho, "%", decimales) if resultado.tipo_grafico == "composicion"
+                        else valor_unidad(valor, resultado.unidad_grafico, decimales))
             barras.append(f"<p>{escape(nombre)} · {escape(etiqueta)}<span class='pista'>"
                           f"<span class='barra' style='width:{ancho:.6f}%'></span></span></p>")
         grafico = f"<h3>{escape(resultado.titulo_grafico)}</h3>{''.join(barras)}"
@@ -188,7 +199,9 @@ dt {{ color:#455b76; font-size:.9rem; }} dd {{ margin:0; font-weight:650; }}
   gap:1.5rem; align-items:start; margin:1rem 0 1.4rem; }}
 .calculos,.leyenda-formula {{ min-width:0; }}
 .calculo {{ border:1px solid #a5b6d0; border-radius:.8rem; background:#f3f6fc;
-  padding:1.15rem; margin-bottom:1rem; overflow-wrap:anywhere; }}
+  padding:clamp(.75rem,2vw,1.15rem); margin-bottom:.65rem; overflow-wrap:anywhere; }}
+.expresion {{ overflow-x:auto; padding:.3rem 0; }}
+.expresion:focus-visible {{ outline:2px solid #164cca; outline-offset:3px; }}
 .grupo-leyenda {{ margin-bottom:1rem; }}
 .grupo-leyenda dl div {{ display:grid; grid-template-columns:minmax(3rem, .24fr) minmax(0, 1fr);
   gap:.8rem; border:1px solid #a5b6d0; border-radius:.7rem; padding:.65rem .85rem; margin-bottom:.45rem; }}
@@ -196,8 +209,9 @@ dt {{ color:#455b76; font-size:.9rem; }} dd {{ margin:0; font-weight:650; }}
 .grupo-leyenda dd {{ font-weight:400; font-size:.93rem; line-height:1.45; }}
 @media (max-width:760px) {{ .desarrollo-grid {{ grid-template-columns:minmax(0,1fr); gap:.3rem; }} }}
 code {{ font:1.13rem/1.55 "Cambria Math",Cambria,serif; white-space:pre-wrap; }}
-math {{ font-size:1.3rem; max-width:100%; overflow-wrap:anywhere; }}
+math {{ font-size:clamp(1rem,3vw,1.32rem); }}
 .respuesta {{ margin:.65rem 0 0; color:#105f45; background:#e0f5ec; padding:.45rem .8rem; border-radius:.45rem; }}
+.guia-paso {{ margin:.65rem 0 0; color:#455b76; }}
 .indicadores div {{ background:#e0f5ec; }} .indicadores dd {{ color:#105f45; }}
 .nota, .supuestos {{ background:#fff4dc; color:#79500f; border-radius:.5rem; padding:.7rem 1rem; }}
 .nota p, .supuestos li {{ font-style:italic; }} .supuestos {{ padding-left:2rem; }} .nota {{ margin:1.2rem 0; }}
@@ -284,20 +298,90 @@ def informe_pdf(ruta, titulo, enunciado, analisis, resultado, decimales):
     rotulo = ParagraphStyle("Rótulo", parent=compacto, fontName=fuerte, spaceAfter=7, keepWithNext=True)
     ancho_util = A4[0] - 88
 
-    def panel_pdf(formula, sustitucion=None):
+    class ExpresionPDF(Flowable):
+        """Dibuja fracciones vectoriales; las expresiones muy anchas pasan a texto ajustable."""
+
+        def __init__(self, expresion):
+            super().__init__()
+            self.nodo = componer(expresion)
+            self.texto = Paragraph(escape(expresion), normal)
+            self.trazos = None
+
+        def caja(self, nodo):
+            tipo = nodo[0]
+            if tipo == "texto":
+                ancho = pdfmetrics.stringWidth(nodo[1], normal.fontName, 10)
+                return ancho, 13, (("texto", 0, 9, nodo[1]),)
+            if tipo == "fraccion":
+                a, b = (self.caja(n) for n in nodo[1:])
+                ancho = max(a[0], b[0]) + 6
+                return ancho, a[1] + b[1] + 4, (
+                    *self.mover(a[2], (ancho - a[0]) / 2, 0), ("línea", 0, a[1] + 1, ancho),
+                    *self.mover(b[2], (ancho - b[0]) / 2, a[1] + 4))
+            if tipo == "grupo":
+                ancho, alto, marcas = self.caja(nodo[2])
+                if nodo[1] == "⌈":
+                    return ancho + 12, alto, (("techo", 1, 0, (1, alto)), *self.mover(marcas, 6, 0),
+                                             ("techo", ancho + 11, 0, (-1, alto)))
+                nodo = ("fila", ("texto", nodo[1]), nodo[2], ("texto", nodo[3]))
+            cajas = [self.caja(n) for n in nodo[1:]]
+            alto, x, marcas = max(c[1] for c in cajas), 0, []
+            for ancho, altura, trazos in cajas:
+                marcas.extend(self.mover(trazos, x, (alto - altura) / 2))
+                x += ancho
+            return x, alto, marcas
+
+        @staticmethod
+        def mover(trazos, x, y):
+            return tuple((tipo, a + x, b + y, valor + x if tipo == "línea" else valor) for tipo, a, b, valor in trazos)
+
+        def wrap(self, ancho, alto):
+            self.width, self.height, self.trazos = self.caja(self.nodo)
+            if self.width > ancho:
+                self.trazos = None
+                self.width, self.height = self.texto.wrap(ancho, alto)
+            return self.width, self.height
+
+        def split(self, ancho, alto):
+            return self.texto.split(ancho, alto) if self.trazos is None else []
+
+        def draw(self):
+            if self.trazos is None:
+                self.texto.drawOn(self.canv, 0, 0)
+                return
+            self.canv.setFont(normal.fontName, 10)
+            self.canv.setFillColor(normal.textColor)
+            self.canv.setStrokeColor(normal.textColor)
+            self.canv.setLineWidth(.65)
+            for tipo, x, arriba, valor in self.trazos:
+                y = self.height - arriba
+                if tipo == "texto":
+                    self.canv.drawString(x, y, valor)
+                elif tipo == "línea":
+                    self.canv.line(x, y, valor, y)
+                else:
+                    direccion, altura = valor
+                    self.canv.line(x, y, x + direccion * 4, y)
+                    self.canv.line(x, y, x, y - altura)
+
+    def panel_pdf(formula, sustitucion=None, valor=None, explicacion=""):
         ancho_izquierdo = ancho_util * .43
         ancho_derecho = ancho_util - ancho_izquierdo - 12
         izquierda, derecha = [], []
         for titulo_caja, expresion in (("Fórmula", formula), ("Sustitución", sustitucion)):
             if expresion is None:
                 continue
-            caja = LongTable([[[Paragraph(titulo_caja, rotulo), Paragraph(escape(expresion), normal)]]],
+            caja = LongTable([[[Paragraph(titulo_caja, rotulo), ExpresionPDF(expresion)]]],
                              colWidths=[ancho_izquierdo - 12], splitInRow=1, cornerRadii=[6] * 4,
                              style=[("BOX", (0, 0), (-1, -1), .6, colors.HexColor("#a5b6d0")),
                                     ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#f3f6fc")),
                                     ("TOPPADDING", (0, 0), (-1, -1), 10),
                                     ("BOTTOMPADDING", (0, 0), (-1, -1), 10)])
             izquierda.extend([caja, Spacer(1, 10)])
+        if valor is not None:
+            izquierda.append(Paragraph(escape(f"Resultado: {valor}"), respuesta))
+        if explicacion:
+            izquierda.append(Paragraph(escape(explicacion), normal))
         for titulo_grupo, filas in grupos_explicacion(formula, sustitucion or ""):
             if not filas:
                 continue
@@ -340,13 +424,11 @@ def informe_pdf(ruta, titulo, enunciado, analisis, resultado, decimales):
         panel_pdf(formula)
     for supuesto in analisis.perfil.supuestos:
         parrafo(supuesto, nota)
-    parrafo("04 · Procedimiento principal", encabezado)
+    parrafo("04 · Procedimiento y detalles", encabezado)
     for indice, paso in enumerate(resultado.pasos, 1):
-        parrafo(f"Paso {indice}. {paso.titulo}", encabezado)
-        if paso.explicacion:
-            parrafo(paso.explicacion)
-        panel_pdf(paso.formula, paso.sustitucion)
-        parrafo(f"Resultado: {valor_paso(paso, decimales)}", respuesta)
+        rotulo_paso = "Detalle" if paso.auxiliar else "Paso"
+        parrafo(f"{rotulo_paso} {indice}. {paso.titulo}", encabezado)
+        panel_pdf(paso.formula, paso.sustitucion, valor_paso(paso, decimales), paso.explicacion)
     parrafo("05 · Resultados", encabezado)
     for paso in indicadores_informe(resultado):
         parrafo(f"{paso.titulo}: {valor_paso(paso, decimales)}", respuesta)
@@ -376,8 +458,8 @@ def informe_pdf(ruta, titulo, enunciado, analisis, resultado, decimales):
         etiqueta_grafico = ParagraphStyle("Serie", parent=normal, keepWithNext=True)
         for etiqueta, valor in resultado.serie:
             proporcion = valor / limite if limite else 0
-            cifra = numero(proporcion * 100, decimales) + " %" if composicion else (
-                numero(valor, decimales) + " " + resultado.unidad_grafico)
+            cifra = (valor_unidad(proporcion * 100, "%", decimales) if composicion
+                     else valor_unidad(valor, resultado.unidad_grafico, decimales))
             parrafo(f"{etiqueta} · {cifra}", etiqueta_grafico)
             elementos.append(Barra(proporcion))
     try:

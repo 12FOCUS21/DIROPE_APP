@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 
+from .formato import unidad_cociente, unir_unidad
 from .modelos import Insumo, Resultado
 from .modulos import MODULOS
 from .modulos.campos import CAMPOS_COMUNES, grupos_datos
@@ -85,6 +86,7 @@ def analizar_datos(clave: str, datos: dict, *, resultado: Resultado | None = Non
             supuestos.append("Todos los valores monetarios usan la moneda seleccionada.")
         elif clave == "capacidad":
             supuestos.append("La productividad laboral por hora se mantiene constante.")
+            supuestos.append("Las horas-persona y la plantilla se calculan para el período indicado.")
         else:
             supuestos.append("La producción y el recurso usan las mismas unidades en ambos escenarios.")
         if modo == "Comparar conformidad":
@@ -96,20 +98,35 @@ def analizar_datos(clave: str, datos: dict, *, resultado: Resultado | None = Non
             tuple(paso.titulo for paso in resultado.indicadores),
             tuple(dict.fromkeys(paso.formula for paso in resultado.pasos)), tuple(supuestos),
         )
+        salida = str(datos.get("unidad_salida", "")).strip()
+        periodo = str(datos.get("periodo", "")).strip()
+        recurso = str(datos.get("unidad_recurso", "")).strip()
+        moneda = str(datos.get("moneda", "")).strip()
+        produccion = unidad_cociente(salida, periodo) if periodo else salida
+        campos_produccion = ("antes", "despues", "produccion", "produccion_final", "produccion_otra", "actual", "meta")
+        unidades = dict.fromkeys(campos_produccion, produccion)
+        unidades.update(insumo_antes=recurso, insumo_despues=recurso, crecimiento="%", plantilla="personas",
+                        productividad=unidad_cociente(salida, "h-persona"), horas=f"h/persona por {periodo}",
+                        horas_calidad="h-persona", ritmo=unidad_cociente(salida, recurso))
+        defecto = "%" if datos.get("medida_calidad") == "%" else salida
+        unidades.update(defecto_antes=defecto, defecto_despues=defecto)
         grupos = []
         for titulo, campos_grupo in grupos_datos(clave, modo):
-            usados = tuple((CAMPOS_COMUNES[campo].etiqueta, str(datos[campo])) for campo in campos_grupo
+            usados = tuple((CAMPOS_COMUNES[campo].etiqueta,
+                            unir_unidad(str(datos[campo]).strip(), unidades.get(campo, ""))) for campo in campos_grupo
                            if str(datos.get(campo, "")).strip())
             if usados:
                 grupos.append((titulo, usados))
         filas = []
         for fila in datos.get("insumos", ()):
-            campos = (("escenario", ""), ("cantidad", "Cantidad "), ("unidad", ""),
-                      ("precio", "Valor unitario " if modo == "Valor por calidad" else "Costo unitario "),
-                      ("directo", "Costo directo "))
-            detalle = [f"{etiqueta}{fila[campo]}" for campo, etiqueta in campos if str(fila.get(campo, "")).strip()]
-            if fila.get("es_laboral"):
-                detalle.append("Horas-persona")
+            calidad = modo == "Valor por calidad"
+            unidad = salida if calidad else "h-persona" if fila.get("es_laboral") else str(fila.get("unidad", "")).strip()
+            tarifa = unidad_cociente(moneda, unidad or "unidad del recurso")
+            campos = (("escenario", "", ""), ("cantidad", "Cantidad: ", unidad),
+                      ("precio", "Valor unitario: " if calidad else "Costo unitario: ", tarifa),
+                      ("directo", "Costo directo: ", moneda))
+            detalle = [etiqueta + unir_unidad(str(fila[campo]).strip(), medida) for campo, etiqueta, medida in campos
+                       if str(fila.get(campo, "")).strip()]
             filas.append((fila["nombre"], " · ".join(detalle)))
         if filas:
             grupos.append(("Categorías de calidad" if modo == "Valor por calidad" else "Insumos por escenario", tuple(filas)))

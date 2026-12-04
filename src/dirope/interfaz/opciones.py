@@ -117,7 +117,7 @@ class Opciones(tk.Toplevel):
             if self.winfo_exists():
                 foco = self.focus_get()
                 if foco is None or foco.winfo_toplevel() is not self:
-                    self.cerrar(restaurar=False)
+                    self.cerrar(restaurar=False, recuperar_foco=False)
 
         self._root().after_idle(cerrar_si_salio)
 
@@ -129,14 +129,19 @@ class Opciones(tk.Toplevel):
         self.cerrar()
         return "break"
 
-    def cerrar(self, restaurar=True):
+    def cerrar(self, restaurar=True, *, recuperar_foco=True):
         if self.winfo_exists():
             foco = self.focus_get()
-            if self.grab_current() is self:
+            capturando = self.grab_current() is self
+            if capturando:
                 self.grab_release()
             # En Windows, destruir la ventana enfocada antes de transferir el foco
             # puede dejar el teclado fuera de DIROPE hasta el siguiente clic.
-            if foco is not None and foco.winfo_toplevel() is self and self.origen.winfo_exists():
+            # Si Windows dejó el foco sin asignar con una captura activa, se recupera
+            # solo al cerrar por una acción explícita, nunca al salir a otra aplicación.
+            tenia_foco = (foco.winfo_toplevel() is self if foco is not None
+                          else capturando and recuperar_foco and self.foco_anterior is not None)
+            if tenia_foco and self.origen.winfo_exists():
                 ventana = self.origen.winfo_toplevel()
                 destino = self.origen if restaurar else self.foco_anterior
                 if (destino is None or not destino.winfo_exists() or not destino.winfo_viewable()

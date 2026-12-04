@@ -214,13 +214,14 @@ class EntradasInterfaz(unittest.TestCase):
         app.deiconify()
         app.geometry("960x600")
         app.update()
-        app.focus_force()
         oficiales, extras = casos_practica(), casos_complementarios()
         # Incluye cambios dentro del mismo modo, entre modos y entre módulos.
         casos = [oficiales[i] for i in (0, 1, 2, 3, 5, 6, 4)] + extras
         for caso in casos:
             with self.subTest(caso=caso["codigo"]):
                 panel = next(p for p in app.paneles if p.modulo.clave == caso["modulo"])
+                app.focus_force()
+                app.update()
                 app.selector_tema.abrir()
                 app.update()
                 self.assertIs(app.grab_current(), app.opciones_abiertas)

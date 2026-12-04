@@ -1,6 +1,6 @@
 # Viabilidad y requisitos pendientes
 
-DIROPE Calc usa Python y Tkinter. El motor de cálculo, el análisis, el formato numérico y los informes HTML y PDF son independientes de Tkinter. El registro de módulos conserva los tres puntos de entrada existentes y los datos anteriores siguen admitidos por sus funciones de cálculo.
+DIROPE Calc usa un motor común de Python y dos interfaces: Tkinter en escritorio y un Web Worker con Pyodide en el navegador. El motor y los informes son independientes de Tkinter. Consulta la [decisión de arquitectura](diseno/ARQUITECTURA.md) para comparar alternativas de frontend y backend.
 
 ## Rediseño implementado
 
